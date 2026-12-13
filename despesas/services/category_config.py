@@ -83,6 +83,24 @@ class CategoryConfigService:
             return year
         return self._repo.nearest_configured_before(year)
 
+    def preview_layout(self, year: int) -> YearLayout:
+        """The layout `ensure_year(year)` would give, without writing.
+
+        With no source year it is the starter list with negative placeholder ids.
+        """
+        source = self.source_year(year)
+        if source is not None:
+            return YearLayout(year, self.layout(source).groups)
+        groups = []
+        category_count = 0
+        for group_order, (label, section, names) in enumerate(STARTER_GROUPS, start=1):
+            categories = []
+            for name in names:
+                category_count += 1
+                categories.append(CategoryLayout(-category_count, name, category_count, True))
+            groups.append(GroupLayout(-group_order, label, section, group_order, tuple(categories)))
+        return YearLayout(year, tuple(groups))
+
     def layout(self, year: int) -> YearLayout:
         by_group: dict[int, list[CategoryLayout]] = {}
         for version in self._repo.categories(year):

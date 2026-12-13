@@ -284,3 +284,46 @@ def test_group_rename_is_year_specific(svc):
     svc.update_group(2026, gid, label="Habitação")
     assert svc.layout(2026).groups[0].label == "Habitação"
     assert svc.layout(2025).groups[0].label == before
+
+
+def _category_rows(db) -> tuple[int, int, int]:
+    tables = ("years", "group_years", "category_years")
+    return tuple(db.conn.execute(f"select count(*) from {t}").fetchone()[0] for t in tables)
+
+
+def test_preview_layout_of_configured_year_is_its_layout(svc):
+    svc.ensure_year(2026)
+    assert svc.preview_layout(2026) == svc.layout(2026)
+
+
+def test_preview_layout_inherits_source_year_without_writing(svc, db):
+    svc.ensure_year(2025)
+    group = svc.layout(2025).groups[0].group_id
+    svc.add_category(2025, "Só em 2025", group)
+    before = _category_rows(db)
+
+    preview = svc.preview_layout(2027)
+
+    assert preview == YearLayout(2027, svc.layout(2025).groups)
+    assert _category_rows(db) == before
+    assert svc.source_year(2027) == 2025
+
+
+def test_preview_layout_without_source_is_the_unsaved_starter_list(svc, db):
+    preview = svc.preview_layout(2026)
+
+    assert preview.year == 2026
+    assert [(g.label, g.section) for g in preview.groups] == [
+        (label, section) for label, section, _ in STARTER_GROUPS
+    ]
+    assert [[c.name for c in g.categories] for g in preview.groups] == [
+        list(names) for _, _, names in STARTER_GROUPS
+    ]
+    assert [g.group_id for g in preview.groups] == list(range(-1, -len(STARTER_GROUPS) - 1, -1))
+    category_ids = [c.category_id for g in preview.groups for c in g.categories]
+    assert category_ids == list(range(-1, -len(category_ids) - 1, -1))
+    assert [c.sort_order for g in preview.groups for c in g.categories] == list(
+        range(1, len(category_ids) + 1)
+    )
+    assert all(c.active for g in preview.groups for c in g.categories)
+    assert _category_rows(db) == (0, 0, 0)

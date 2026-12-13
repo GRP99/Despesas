@@ -92,7 +92,6 @@ def _list_url(year: int, **params) -> str:
 def list_movements(year: int):
     remember_tab("movimentos")
     services = _services()
-    services.categories.ensure_year(year)
     flt, sort, page = parse_list_query(request.args, year)
     result = services.movement_repo.search(flt, PageRequest(page, PAGE_SIZE), sort)
     pages = max(1, math.ceil(result.total_count / PAGE_SIZE))
@@ -129,7 +128,7 @@ def list_movements(year: int):
         ),
         months=MONTHS_PT,
         types=LABELS_PT,
-        groups=services.categories.layout(year).groups,
+        groups=services.categories.preview_layout(year).groups,
     )
 
 

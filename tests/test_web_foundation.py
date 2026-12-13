@@ -71,6 +71,26 @@ def test_foreign_origin_post_is_forbidden(app, csrf_post):
     assert (local.status_code, local.text) == (200, "feito")
 
 
+def test_cross_site_requests_are_refused(app, csrf_post):
+    _add_post_rule(app)
+    client = app.test_client()
+    cross = {"Sec-Fetch-Site": "cross-site"}
+    r = client.get("/ano/2026/resumo", headers=cross)
+    assert r.status_code == 403 and "Pedido recusado" in r.text
+    assert "O pedido veio de outro site e foi recusado." in html.unescape(r.text)
+    assert csrf_post(client, "/teste-post", headers=cross).status_code == 403
+
+
+@pytest.mark.parametrize("site", ["same-origin", "same-site", "none", None])
+def test_same_site_or_direct_requests_pass(app, csrf_post, site):
+    _add_post_rule(app)
+    client = app.test_client()
+    headers = {} if site is None else {"Sec-Fetch-Site": site}
+    assert client.get("/saude", headers=headers).status_code == 200
+    r = csrf_post(client, "/teste-post", headers=headers)
+    assert (r.status_code, r.text) == (200, "feito")
+
+
 def test_post_without_csrf_token_is_400_with_portuguese_message(app, csrf_post):
     _add_post_rule(app)
     client = app.test_client()

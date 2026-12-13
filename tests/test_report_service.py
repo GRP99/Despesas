@@ -176,10 +176,12 @@ def test_annual_and_general_do_not_write(services):
     assert services.years.selectable(date(2026, 6, 15)) == [2026, 2024]
 
 
-def test_categories_configures_the_year(services):
+def test_categories_of_unconfigured_year_previews_without_configuring(services):
+    services.categories.ensure_year(2026)
     report = services.reports.categories(2028)
     assert report.year == 2028
-    assert 2028 in services.years.selectable(date(2026, 6, 15))
+    assert 2028 not in services.years.selectable(date(2026, 6, 15))
+    assert services.categories.source_year(2028) == 2026
     assert [g.label for g in report.groups] == [
-        g.label for g in services.categories.layout(2028).groups
+        g.label for g in services.categories.layout(2026).groups
     ]

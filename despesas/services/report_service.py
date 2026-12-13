@@ -58,9 +58,9 @@ class ReportService:
         ]
 
     def categories(self, year: int) -> CategoryReport:
-        self._categories.ensure_year(year)
+        """An unconfigured year shows the categories it would inherit. Writes nothing."""
         return build_category_report(
-            year, self._categories.layout(year), self._movements.ledger_entries()
+            year, self._categories.preview_layout(year), self._movements.ledger_entries()
         )
 
 

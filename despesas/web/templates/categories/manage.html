@@ -13,11 +13,23 @@ name="{{ name }}" id="{{ name }}"{% if form.errors[name] %} aria-invalid="true" 
     <p class="hint">As alterações valem só para {{ year }}. Os outros anos mantêm os seus nomes, grupos e ordem.</p>
   </div>
   <div class="actions">
+    {%- if configured %}
     <a class="button" href="{{ manage_url }}?nova=1">Nova categoria</a>
     <a class="button" href="{{ manage_url }}?novo_grupo=1">Novo grupo</a>
+    {%- endif %}
     <a class="button" href="/ano/{{ year }}/categorias">Voltar a Categorias</a>
   </div>
 </div>
+
+{%- if not configured %}
+<div class="rule" role="status">
+  <p>{% if inherited_from is not none %}Esta configuração é herdada de {{ inherited_from }}.{% else %}Lista inicial de categorias.{% endif %} Configure {{ year }} para a poder alterar.</p>
+  <form class="actions" method="post" action="/ano/{{ year }}/categorias/configurar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="primary">Configurar {{ year }}</button>
+  </form>
+</div>
+{%- endif %}
 
 {%- for message in get_flashed_messages() %}
 <div class="rule" role="status">{{ message }}</div>
@@ -104,7 +116,7 @@ name="{{ name }}" id="{{ name }}"{% if form.errors[name] %} aria-invalid="true" 
     <tbody>
       <tr>
         <th scope="rowgroup" colspan="3">{{ group.label }} · {{ sections[group.section] }} · ordem {{ group.sort_order }}</th>
-        <td class="actions"><a href="{{ manage_url }}?grupo={{ group.group_id }}">Editar grupo</a></td>
+        <td class="actions">{% if configured %}<a href="{{ manage_url }}?grupo={{ group.group_id }}">Editar grupo</a>{% endif %}</td>
       </tr>
       {%- for category in group.categories %}
       <tr>
@@ -112,8 +124,10 @@ name="{{ name }}" id="{{ name }}"{% if form.errors[name] %} aria-invalid="true" 
         <td>{{ category.sort_order }}</td>
         <td>{{ "Ativa" if category.active else "Arquivada" }}</td>
         <td class="actions">
+          {%- if configured %}
           <a href="{{ manage_url }}?categoria={{ category.category_id }}">Editar</a>
           <a href="/ano/{{ year }}/categorias/{{ category.category_id }}/apagar">Apagar</a>
+          {%- endif %}
         </td>
       </tr>
       {%- else %}

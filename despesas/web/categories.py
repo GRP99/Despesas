@@ -217,23 +217,37 @@ def _form_from_query(layout: YearLayout) -> FormState | None:
     return None
 
 
-def _render_manage(year: int, layout: YearLayout, form: FormState | None):
+def _render_manage(
+    year: int, layout: YearLayout, form: FormState | None, *, source: int | None = None
+):
     return render_template(
         "categories/manage.html",
         groups=ordered_groups(layout),
         form=form,
         sections=SECTION_LABELS,
         manage_url=_manage_url(year),
+        configured=source == year,
+        inherited_from=source,
     )
 
 
 @bp.get("/ano/<year:year>/categorias/gerir")
 def manage(year: int):
+    """An unconfigured year shows the layout it would inherit, read-only. Writes nothing."""
     remember_tab("categorias")
     config = _config()
-    config.ensure_year(year)
+    source = config.source_year(year)
+    if source != year:
+        return _render_manage(year, config.preview_layout(year), None, source=source)
     layout = config.layout(year)
-    return _render_manage(year, layout, _form_from_query(layout))
+    return _render_manage(year, layout, _form_from_query(layout), source=year)
+
+
+@bp.post("/ano/<year:year>/categorias/configurar")
+def configure(year: int):
+    remember_tab("categorias")
+    _config().ensure_year(year)
+    return redirect(_manage_url(year))
 
 
 def _state(active: bool) -> str:
@@ -302,7 +316,7 @@ def submit(year: int):
         abort(400)
     if action == "confirmar":
         config.ensure_year(year)
-    layout = config.layout(year)
+    layout = config.layout(year) if action == "confirmar" else config.preview_layout(year)
     target = request.form.get("alvo", "")
     target_id = _target_id(request.form.get("id", ""))
     if target == "categoria":
@@ -337,7 +351,8 @@ def submit(year: int):
             errors = {"grupo": f"Escolha um grupo de {year}"}
     if action == "corrigir":
         errors = {}
-    return _render_manage(year, layout, FormState(target, target_id, values, errors))
+    form = FormState(target, target_id, values, errors)
+    return _render_manage(year, layout, form, source=config.source_year(year))
 
 
 @bp.route(
@@ -347,8 +362,6 @@ def submit(year: int):
 def delete(year: int, category_id: int):
     remember_tab("categorias")
     config = _config()
-    if request.method == "GET":
-        config.ensure_year(year)
     group, item = _find_category(config.layout(year), category_id)
     if request.method == "POST":
         outcome = config.delete_if_unused(year, category_id)

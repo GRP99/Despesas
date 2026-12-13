@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from tests.factories import draft
 from tests.test_reports_web import row_cells
 
@@ -53,6 +55,7 @@ def add_movement(services, iso_date: str, category_id: int, cents: int = -1000) 
 
 
 def test_manage_page_lists_groups_by_section_and_links_forms(client, services):
+    services.categories.ensure_year(2026)
     html = client.get(MANAGE).text
     layout = services.categories.layout(2026)
 
@@ -264,3 +267,80 @@ def test_category_report_total_column_is_total(client):
     assert '<th scope="col">Total</th>' in html
     assert "Total / Fecho" not in html
     assert "Total / Fecho" in client.get("/ano/2026/resumo").text
+
+
+def category_rows(services) -> tuple[int, int, int]:
+    tables = ("years", "group_years", "category_years")
+    conn = services.db.conn
+    return tuple(conn.execute(f"select count(*) from {t}").fetchone()[0] for t in tables)
+
+
+@pytest.mark.parametrize("configured", [(), (2025,)])
+@pytest.mark.parametrize(
+    "url", ["/ano/2100/categorias", "/ano/2100/movimentos", "/ano/2100/categorias/gerir"]
+)
+def test_get_pages_of_unconfigured_year_write_nothing(client, services, today, url, configured):
+    for year in configured:
+        services.categories.ensure_year(year)
+    before = (category_rows(services), services.years.selectable(today))
+    assert client.get(url).status_code == 200
+    assert (category_rows(services), services.years.selectable(today)) == before
+
+
+def test_categories_report_of_unconfigured_year_shows_inherited_categories(client, services):
+    group = group_of(services, 2025, "Casa")
+    services.categories.add_category(2025, "Só em 2025", group.group_id)
+    html = client.get("/ano/2027/categorias").text
+    assert "Só em 2025" in html and "Supermercado" in html
+    assert services.categories.source_year(2027) == 2025
+
+
+def test_categories_report_on_empty_database_shows_starter_categories(client, services):
+    html = client.get("/ano/2026/categorias").text
+    assert "Supermercado" in html and "Salários" in html
+    assert category_rows(services) == (0, 0, 0)
+
+
+def test_manage_unconfigured_year_is_read_only_with_configure_button(client, services):
+    group_of(services, 2025, "Casa")
+    html = client.get("/ano/2027/categorias/gerir?nova=1").text
+    assert "Esta configuração é herdada de 2025." in html
+    assert "Supermercado" in html
+    assert 'action="/ano/2027/categorias/configurar"' in html
+    assert "Configurar 2027" in html and 'name="csrf_token"' in html
+    assert "?categoria=" not in html and "?grupo=" not in html and "/apagar" not in html
+    assert "?nova=1" not in html and 'name="nome"' not in html
+
+
+def test_manage_on_empty_database_shows_starter_list(client, services):
+    html = client.get(MANAGE).text
+    assert "Lista inicial de categorias." in html and "Supermercado" in html
+    assert "Configurar 2026" in html
+    assert category_rows(services) == (0, 0, 0)
+
+
+def test_configure_post_persists_the_year_and_redirects(client, services, csrf_post):
+    assert client.post("/ano/2026/categorias/configurar").status_code == 400
+    assert category_rows(services) == (0, 0, 0)
+    r = csrf_post(client, "/ano/2026/categorias/configurar")
+    assert r.status_code == 302 and r.headers["Location"].endswith(MANAGE)
+    assert services.categories.source_year(2026) == 2026
+    html = client.get(MANAGE).text
+    assert "Configurar 2026" not in html and "?categoria=" in html
+
+
+def test_first_category_confirm_persists_the_year(client, services, csrf_post):
+    casa = group_of(services, 2025, "Casa")
+    url = "/ano/2027/categorias/gerir"
+    r = csrf_post(client, url, {"acao": "revisar", "alvo": "categoria", "id": "",
+                                "nome": "Nova", "grupo": str(casa.group_id), "ordem": "99",
+                                "ativa": "1"})
+    assert r.status_code == 200 and "Rever alterações de 2027" in r.text
+    assert services.categories.source_year(2027) == 2025
+    r = csrf_post(client, url, {"acao": "confirmar", "alvo": "categoria", "id": "",
+                                "nome": "Nova", "grupo": str(casa.group_id), "ordem": "99",
+                                "ativa": "1"})
+    assert r.status_code == 302
+    assert services.categories.source_year(2027) == 2027
+    assert category(services, 2027, "Nova")[1] is not None
+    assert category(services, 2025, "Nova") == (None, None)
