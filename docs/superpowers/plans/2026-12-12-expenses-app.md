@@ -868,7 +868,7 @@ Issue keys and choices:
 - `date:{sheet}!{row}` (MISSING_DATE): `date` (in `effective_date`) or `exclude`.
 - `year:{sheet}!{row}` (YEAR_MISMATCH, date year differs from the sheet year): `keep_date`, `date` or `exclude`. With `keep_date` the category resolves in the date's year, and a missing name raises that year's UNMATCHED_CATEGORY.
 - `category:{year}:{name}`: `map:<name>`, `new` or `uncategorized`.
-- `identity:{year}:{category|group}:{name}` (CATEGORY_IDENTITY): `same:<earlier name>` or `new`.
+- `identity:{year}:category:{name}` and `identity:{year}:group:{section}:{name}` (CATEGORY_IDENTITY): `same:<earlier name>` or `new`. Groups match within their section (`expenses` or `income`), and `IdentityDecision.section` holds it.
 - `opening:{account}`: `confirm` with an optional `cents`.
 - `adjust:{sheet}!{cell}`: `balance_correction` (defaults: `effective_date` = last day of the candidate's month, `cents` = candidate cents, both editable) or `acknowledge`.
 - `diff:{year}-{month:02d}:{row}` (DISCREPANCY): flow rows take `accept_difference`. Balance rows take `balance_correction` (defaults: last day of that month, the delta) or `accept_difference`.

@@ -10,15 +10,22 @@ from types import MappingProxyType
 import pytest
 
 from despesas.domain.movement_types import Account
+from despesas.migration import commit as commit_module
 from despesas.migration.commit import (
     AlreadyMigrated,
     CommitResult,
     MigrationNotAllowed,
     commit_migration,
 )
-from despesas.migration.plan import Resolution
+from despesas.migration.plan import Resolution, evaluate_migration
 from despesas.migration.report_sheets import ExpectedValues, ValueKey
-from despesas.migration.workbook_reader import SourceRow, read_workbook
+from despesas.migration.workbook_reader import (
+    CategorySheet,
+    SourceCategory,
+    SourceRow,
+    WorkbookSnapshot,
+    read_workbook,
+)
 from despesas.services.container import build_services
 from despesas.storage.adjustments import AdjustmentRepository, NewAdjustment
 from tests.factories import (
@@ -112,7 +119,7 @@ def resolved(snapshot):
         Resolution("adjust:2025!F9", "acknowledge", reason="Referência a movimento"),
         Resolution("category:2026:supermercado", "map:Supermercado"),
         Resolution("identity:2027:category:agua", "same:Água"),
-        Resolution("identity:2027:group:trabalhos", "same:Trabalho"),
+        Resolution("identity:2027:group:income:trabalhos", "same:Trabalho"),
     ]
     return snapshot, resolutions
 
@@ -397,3 +404,69 @@ def test_new_category_decision_creates_the_category(db, resolved):
         "select category_id from movements where description = 'Mensalidade'"
     ).fetchone()[0]
     assert category == ids_by_name(services, 2025)["Ginásio"]
+
+
+def test_same_group_name_in_both_sections_gets_two_groups(db):
+    sheets = (
+        CategorySheet(
+            2025,
+            (
+                SourceCategory("Outros", "expenses", "Diversos"),
+                SourceCategory("Outros", "income", "Prémios"),
+            ),
+        ),
+        CategorySheet(
+            2026,
+            (
+                SourceCategory("outros", "expenses", "Diversos"),
+                SourceCategory("Outro", "income", "Prémios"),
+            ),
+        ),
+    )
+    row = SourceRow(
+        "2025_Movimentos", 3, 2025, date(2025, 2, 1), "Sorteio", "rbc", "Prémios",
+        Decimal(50), None,
+    )
+    snap = WorkbookSnapshot(
+        "outros", (row,), sheets, (), (), ExpectedValues(MappingProxyType({}))
+    )
+    commit_migration(db, snap, [Resolution("identity:2026:group:income:outro", "same:Outros")])
+    services = build_services(db)
+    assert layout_names(services, 2025) == [
+        ("Outros", "expenses", ("Diversos",)),
+        ("Outros", "income", ("Prémios",)),
+    ]
+    assert layout_names(services, 2026) == [
+        ("outros", "expenses", ("Diversos",)),
+        ("Outro", "income", ("Prémios",)),
+    ]
+    before = {g.section: g.group_id for g in services.categories.layout(2025).groups}
+    after = {g.section: g.group_id for g in services.categories.layout(2026).groups}
+    assert before["expenses"] != before["income"]
+    assert after == before
+    category = db.conn.execute("select category_id from movements").fetchone()[0]
+    assert category == ids_by_name(services, 2025)["Prémios"]
+
+
+def test_category_missing_from_layout_without_new_decision_raises(db, resolved, monkeypatch):
+    snap, res = resolved
+    review = evaluate_migration(snap, res)
+    index = next(i for i, p in enumerate(review.planned) if p.category_name is not None)
+    planned = list(review.planned)
+    planned[index] = replace(planned[index], category_name="Inexistente")
+    broken = replace(review, planned=tuple(planned))
+    monkeypatch.setattr(commit_module, "evaluate_migration", lambda *_: broken)
+    with pytest.raises(RuntimeError, match="Inexistente"):
+        commit_migration(db, snap, res)
+    assert table_counts(db) == dict.fromkeys(table_counts(db), 0)
+
+
+def test_opening_without_cents_raises(db, resolved, monkeypatch):
+    snap, res = resolved
+    review = evaluate_migration(snap, res)
+    openings = (replace(review.openings[0], cents=None), *review.openings[1:])
+    broken = replace(review, openings=openings)
+    monkeypatch.setattr(commit_module, "evaluate_migration", lambda *_: broken)
+    with pytest.raises(RuntimeError, match="saldo inicial"):
+        commit_migration(db, snap, res)
+    assert table_counts(db) == dict.fromkeys(table_counts(db), 0)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
-from typing import Literal
 
 from despesas.domain.layout import Section
 from despesas.domain.movement_types import INCOME_TYPES, MovementType
@@ -85,7 +84,10 @@ def commit_migration(
         for year in years:
             years_repo.ensure(year)
         _configure_categories(categories, snapshot.category_sheets, review.identities, years)
-        movements = _insert_movements(db, categories, review.planned, batch_id, _after_row)
+        new_names = _new_category_keys(resolutions)
+        movements = _insert_movements(
+            db, categories, review.planned, new_names, batch_id, _after_row
+        )
         adjustments = _insert_adjustments(db, snapshot, review, batch_id)
         result = CommitResult(batch_id, movements, adjustments, len(review.excluded), years)
         batches.set_result(batch_id, _result_json(result, review, resolutions))
@@ -115,11 +117,16 @@ def _years(snapshot: WorkbookSnapshot, review: MigrationReview) -> tuple[int, ..
 # Categories
 
 
+_GroupKey = tuple[Section, str]  # (section, name_key): one label may sit in both sections
+_LinkKey = tuple[int, str, Section | None, str]  # (year, kind, section, name_key)
+
+
 @dataclass(frozen=True)
 class _SheetIds:
-    """Identity ids of one configured Categorias year, by name_key."""
+    """Identity ids of one configured Categorias year: groups by (section, name_key),
+    categories by name_key."""
 
-    groups: Mapping[str, int]
+    groups: Mapping[_GroupKey, int]
     categories: Mapping[str, int]
 
 
@@ -135,7 +142,7 @@ def _configure_categories(
         for year in years:
             categories.ensure_year(year)
         return
-    links = {(d.year, d.kind, name_key(d.name)): d.same_as for d in identities}
+    links = {(d.year, d.kind, d.section, name_key(d.name)): d.same_as for d in identities}
     first = min(by_year)
     previous = _apply_sheet(categories, by_year[first], links, _SheetIds({}, {}))
     for year in years:
@@ -153,43 +160,53 @@ def _configure_categories(
 def _apply_sheet(
     categories: CategoryConfigService,
     sheet: CategorySheet,
-    links: Mapping[tuple[int, str, str], str | None],
+    links: Mapping[_LinkKey, str | None],
     previous: _SheetIds,
 ) -> _SheetIds:
     """Groups and categories in sheet order. A repeated name keeps its first occurrence."""
-    groups: dict[str, int] = {}
+    groups: dict[_GroupKey, int] = {}
     names: dict[str, int] = {}
 
-    def linked(kind: Literal["group", "category"], name: str, earlier: Mapping[str, int]):
-        same_as = links.get((sheet.year, kind, name_key(name)))
-        return None if same_as is None else earlier[name_key(same_as)]
-
     for item in sheet.categories:
-        group_key = name_key(item.group)
+        group_key = (item.section, name_key(item.group))
         if group_key not in groups:
+            same_as = links.get((sheet.year, "group", item.section, group_key[1]))
             groups[group_key] = categories.add_group(
                 sheet.year,
                 item.group,
                 item.section,
-                group_id=linked("group", item.group, previous.groups),
+                group_id=(
+                    None if same_as is None else previous.groups[(item.section, name_key(same_as))]
+                ),
             )
         key = name_key(item.name)
         if key not in names:
+            same_as = links.get((sheet.year, "category", None, key))
             names[key] = categories.add_category(
                 sheet.year,
                 item.name,
                 groups[group_key],
-                category_id=linked("category", item.name, previous.categories),
+                category_id=None if same_as is None else previous.categories[name_key(same_as)],
             )
     return _SheetIds(groups, names)
 
 
+def _new_category_keys(resolutions: Sequence[Resolution]) -> frozenset[str]:
+    """Issue keys `category:{year}:{name_key}` the user resolved with `new`."""
+    return frozenset(
+        item.issue_key
+        for item in resolutions
+        if item.issue_key.startswith("category:") and item.choice == "new"
+    )
+
+
 class _CategoryIds:
-    """Category ids by year and name. A name missing from the year's layout comes from a
+    """Category ids by year and name. A name missing from the year's layout must come from a
     `new` decision: it is created in the "Novas categorias" group, one identity per name."""
 
-    def __init__(self, categories: CategoryConfigService) -> None:
+    def __init__(self, categories: CategoryConfigService, new_names: frozenset[str]) -> None:
         self._categories = categories
+        self._new_names = new_names
         self._by_year: dict[int, dict[str, int]] = {}
         self._new_groups: dict[tuple[int, Section], int] = {}
         self._group_identity: dict[Section, int] = {}
@@ -205,6 +222,11 @@ class _CategoryIds:
             }
         key = name_key(name)
         if key not in ids:
+            if f"category:{year}:{key}" not in self._new_names:
+                raise RuntimeError(
+                    f'A categoria "{name}" não existe em {year} e não tem decisão "new":'
+                    " o plano e a migração não coincidem."
+                )
             ids[key] = self._create(year, name, "income" if kind in INCOME_TYPES else "expenses")
         return ids[key]
 
@@ -230,11 +252,12 @@ def _insert_movements(
     db: Database,
     categories: CategoryConfigService,
     planned: Sequence[PlannedMovement],
+    new_names: frozenset[str],
     batch_id: int,
     after_row: Callable[[int], None] | None,
 ) -> int:
     movements, batches = MovementRepository(db), BatchRepository(db)
-    category_ids = _CategoryIds(categories)
+    category_ids = _CategoryIds(categories, new_names)
     for count, item in enumerate(planned, start=1):
         draft = item.draft
         if item.category_name is not None:
@@ -272,7 +295,10 @@ def _insert_adjustments(
     added = 0
     for opening in review.openings:
         if start is None or opening.cents is None:
-            continue
+            raise RuntimeError(
+                f"O saldo inicial de {opening.account} não tem data ou valor:"
+                " o plano e a migração não coincidem."
+            )
         adjustment = NewAdjustment(
             start, opening.account, opening.cents, "opening", OPENING_REASON, opening.source
         )

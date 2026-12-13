@@ -12,6 +12,7 @@ from enum import StrEnum
 from itertools import pairwise
 from typing import Literal
 
+from despesas.domain.layout import Section
 from despesas.domain.money import DateError, check_year, format_eur, format_pt_date, to_cents
 from despesas.domain.movement_types import Account, Adjustment, LedgerEntry, MovementType
 from despesas.domain.names import clean_name, fold, name_key
@@ -101,6 +102,9 @@ class IdentityDecision:
     kind: Literal["category", "group"]
     name: str
     same_as: str | None  # the earlier year's name it links to, None for a new identity
+    # Groups only: a group identity lives in one section, so the same label under
+    # Despesas and Receitas gives two groups. None for categories.
+    section: Section | None = None
 
 
 @dataclass(frozen=True)
@@ -129,6 +133,8 @@ TYPE_CODES: tuple[str, ...] = tuple(kind.value for kind in MovementType)
 EXCLUDE = "exclude"
 _NEEDS_REASON = frozenset({EXCLUDE, "acknowledge", "balance_correction", "accept_difference"})
 _IDENTITY_CUTOFF = 0.8
+_SECTIONS: tuple[Section, ...] = ("expenses", "income")
+_SECTION_PT: Mapping[Section, str] = {"expenses": "despesas", "income": "receitas"}
 # Excel caches binary floats, e.g. 15.299999999999999 for =12.1+3.2.
 _CACHE_TOLERANCE = Decimal("1e-9")
 _ACCOUNT_PT: Mapping[Account, str] = {
@@ -376,8 +382,9 @@ def _identities(sheets: Sequence[CategorySheet], review: _Issues) -> tuple[Ident
     decisions: list[IdentityDecision] = []
     ordered = sorted(sheets, key=lambda item: item.year)
     for previous, current in pairwise(ordered):
-        for kind in ("group", "category"):
-            decisions += _year_identities(previous, current, kind, review)
+        for section in _SECTIONS:
+            decisions += _year_identities(previous, current, "group", review, section)
+        decisions += _year_identities(previous, current, "category", review)
     return tuple(decisions)
 
 
@@ -386,15 +393,22 @@ def _year_identities(
     current: CategorySheet,
     kind: Literal["category", "group"],
     review: _Issues,
+    section: Section | None = None,
 ) -> list[IdentityDecision]:
-    """One earlier name links to at most one name: clashing `same:` decisions stay open."""
-    label, similar_word = (
-        ("O grupo", "parecido") if kind == "group" else ("A categoria", "parecida")
-    )
-    before = _names(previous, kind)
+    """One earlier name links to at most one name: clashing `same:` decisions stay open.
+
+    Groups are matched within `section` only. Their issue keys carry it:
+    `identity:{year}:group:{section}:{name}`.
+    """
+    if section is None:
+        label, similar_word, scope = "A categoria", "parecida", kind
+    else:
+        label, similar_word = f"O grupo de {_SECTION_PT[section]}", "parecido"
+        scope = f"{kind}:{section}"
+    before = _names(previous, kind, section)
     links: dict[str, str | None] = {}  # name -> earlier name, None for new
     asked: dict[str, tuple[Issue, Resolution | None]] = {}
-    for key, name in _names(current, kind).items():
+    for key, name in _names(current, kind, section).items():
         if key in before:
             links[name] = before[key]
             continue
@@ -404,7 +418,7 @@ def _year_identities(
             continue
         similar = ", ".join(f'"{match}"' for match in matches)
         issue = Issue(
-            key=f"identity:{current.year}:{kind}:{key}",
+            key=f"identity:{current.year}:{scope}:{key}",
             kind=IssueKind.CATEGORY_IDENTITY,
             sheet=f"{current.year}_Categorias",
             row=None,
@@ -428,13 +442,18 @@ def _year_identities(
             issue, found = replace(issue, message_pt=issue.message_pt + note), None
             del links[name]
         review.record(issue, found)
-    names = _names(current, kind).values()
-    return [IdentityDecision(current.year, kind, n, links[n]) for n in names if n in links]
+    names = _names(current, kind, section).values()
+    return [
+        IdentityDecision(current.year, kind, n, links[n], section) for n in names if n in links
+    ]
 
 
-def _names(sheet: CategorySheet, kind: str) -> dict[str, str]:
+def _names(sheet: CategorySheet, kind: str, section: Section | None = None) -> dict[str, str]:
+    """name_key -> first spelling. Groups are read from one section."""
     names: dict[str, str] = {}
     for item in sheet.categories:
+        if section is not None and item.section != section:
+            continue
         name = clean_name(item.group if kind == "group" else item.name)
         names.setdefault(name_key(name), name)
     return names

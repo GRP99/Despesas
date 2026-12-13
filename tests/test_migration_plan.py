@@ -387,8 +387,8 @@ def test_identities_link_every_name_after_the_first_categorias_year():
     ]
     snapshot = snap(sheets=sheets)
     linked = [
-        IdentityDecision(2026, "group", "casa", "Casa"),
-        IdentityDecision(2026, "group", "Lazer", None),
+        IdentityDecision(2026, "group", "casa", "Casa", "expenses"),
+        IdentityDecision(2026, "group", "Lazer", None, "expenses"),
         IdentityDecision(2026, "category", "Água", "Agua"),
         IdentityDecision(2026, "category", "LUZ", "Luz"),
         IdentityDecision(2026, "category", "Internet", None),
@@ -432,8 +432,41 @@ def test_two_names_cannot_take_the_same_earlier_identity():
 def test_group_spelling_variant_between_years_needs_identity_decision():
     sheets = [sheet(2025, "Luz", group="Saude"), sheet(2026, "Luz", group="Saúde")]
     r = evaluate_migration(snap(sheets=sheets), [])
-    assert keys(r) == {"identity:2026:group:saúde"}
-    assert issue(r, "identity:2026:group:saúde").options == ("same:Saude", "new")
+    assert keys(r) == {"identity:2026:group:expenses:saúde"}
+    assert issue(r, "identity:2026:group:expenses:saúde").options == ("same:Saude", "new")
+
+
+def test_same_group_name_in_both_sections_keeps_two_identities():
+    sheets = [
+        CategorySheet(
+            2025,
+            (
+                SourceCategory("Outros", "expenses", "Diversos"),
+                SourceCategory("Outros", "income", "Prémios"),
+            ),
+        ),
+        CategorySheet(
+            2026,
+            (
+                SourceCategory("outros", "expenses", "Diversos"),
+                SourceCategory("Outro", "income", "Prémios"),
+                SourceCategory("Saude", "income", "Reembolsos"),
+            ),
+        ),
+    ]
+    snapshot = snap(sheets=sheets)
+    r = evaluate_migration(snapshot, [])
+    assert keys(r) == {"identity:2026:group:income:outro"}
+    found = issue(r, "identity:2026:group:income:outro")
+    assert found.options == ("same:Outros", "new")
+    assert "receitas" in found.message_pt
+    r = evaluate_migration(snapshot, [Resolution(found.key, "same:Outros")])
+    assert r.can_commit
+    assert [i for i in r.identities if i.kind == "group"] == [
+        IdentityDecision(2026, "group", "outros", "Outros", "expenses"),
+        IdentityDecision(2026, "group", "Outro", "Outros", "income"),
+        IdentityDecision(2026, "group", "Saude", None, "income"),
+    ]
 
 
 def test_category_sheet_problems_need_acknowledgement():
