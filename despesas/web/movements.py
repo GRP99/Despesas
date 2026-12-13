@@ -6,11 +6,21 @@ import math
 from collections.abc import Mapping
 from datetime import date
 
-from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
 from despesas.domain.money import DateError, format_eur, format_pt_date, parse_pt_date
 from despesas.domain.movement_types import LABELS_PT, MovementType
 from despesas.services.container import Services
+from despesas.services.csv_export import rows_to_csv
 from despesas.services.movements import CategoryNotAvailable
 from despesas.storage.movements import (
     MovementFilter,
@@ -114,9 +124,24 @@ def list_movements(year: int):
         page_url=page_url,
         sort_url=sort_url,
         search_url=lambda **params: _list_url(year, todos=1, **params),
+        export_url=url_for(
+            "movements.export_movements", year=year, **{k: v for k, v in current.items() if v}
+        ),
         months=MONTHS_PT,
         types=LABELS_PT,
         groups=services.categories.layout(year).groups,
+    )
+
+
+@bp.get("/ano/<year:year>/movimentos.csv")
+def export_movements(year: int):
+    flt, sort, _ = parse_list_query(request.args, year)
+    rows = _services().movement_repo.search(flt, None, sort).rows
+    name = "todos" if flt.year is None else str(year)
+    return Response(
+        rows_to_csv(rows),
+        content_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="movimentos-{name}.csv"'},
     )
 
 

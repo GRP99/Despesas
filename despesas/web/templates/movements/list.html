@@ -6,7 +6,10 @@
     <h1>{% if all_years %}Movimentos de todos os anos{% else %}Movimentos de {{ year }}{% endif %}</h1>
     <p class="hint">Registe os movimentos do mês. Consulte o histórico por descrição ou categoria.</p>
   </div>
-  <a class="button primary" href="{{ url_for('movements.new_movement', year=year) }}">Novo movimento</a>
+  <div class="actions">
+    <a class="button" href="{{ export_url }}" title="Descarregar todos os movimentos filtrados">Exportar CSV</a>
+    <a class="button primary" href="{{ url_for('movements.new_movement', year=year) }}">Novo movimento</a>
+  </div>
 </div>
 
 <div class="panel">
