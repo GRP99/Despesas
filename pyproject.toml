@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "despesas"
+version = "0.1.0"
+description = "Local expenses app replacing the Despesas workbook"
+requires-python = ">=3.12"
+dependencies = [
+    "Flask>=3.0",
+    "Flask-WTF>=1.2",
+    "waitress>=3.0",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.5",
+]
+
+[tool.setuptools.packages.find]
+include = ["despesas*"]
+
+[tool.setuptools.package-data]
+"despesas.web" = ["templates/**", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

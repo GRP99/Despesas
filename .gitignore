@@ -1,0 +1,12 @@
+Despesas.xlsm
+~$*
+*.db
+*.sqlite
+.superpowers/
+.venv/
+to validate/
+.idea/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/

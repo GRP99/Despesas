@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Despesas | Proposta revista</title>
+  <style>
+    :root { --wash:#edf3f8; --ink:#19354b; --accent:#176b65; --negative:#a83243; --muted:#526575; --line:#cbd8e2; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--wash); color:var(--ink); font:16px/1.5 "Segoe UI",-apple-system,BlinkMacSystemFont,sans-serif; }
+    button,input,select { font:inherit; }
+    button,select { cursor:pointer; }
+    button { background:white; color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:9px 15px; }
+    button:hover { background:var(--wash); }
+    button.primary { background:var(--accent); color:white; border-color:var(--accent); }
+    :focus-visible { outline:3px solid #246ba6; outline-offset:3px; }
+    .prototype { padding:8px 24px; background:var(--ink); color:white; text-align:center; font-size:13px; }
+    .shell { max-width:1440px; margin:auto; }
+    header { padding:26px 36px 0; background:white; border-bottom:1px solid var(--line); }
+    .top,.heading,.filters { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+    .top,.heading { justify-content:space-between; }
+    .brand { font-size:25px; font-weight:700; letter-spacing:-.8px; }
+    .local { color:var(--muted); font-size:14px; margin-left:14px; }
+    nav { display:flex; gap:28px; overflow-x:auto; margin-top:23px; }
+    nav button { border:0; border-radius:0; padding:12px 0; white-space:nowrap; background:transparent; border-bottom:3px solid transparent; }
+    nav button[aria-selected="true"] { border-bottom-color:var(--accent); color:var(--accent); font-weight:650; }
+    main { padding:32px 36px 60px; }
+    h1 { margin:0; font-size:30px; letter-spacing:-.6px; }
+    h2 { font-size:21px; margin:0 0 16px; }
+    p { max-width:80ch; }
+    .hint,.note { color:var(--muted); } .hint { margin:6px 0 0; } .note { font-size:14px; }
+    .panel { margin-top:24px; background:white; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+    .filters { padding:20px; border-bottom:1px solid var(--line); align-items:end; }
+    label { display:flex; flex-direction:column; gap:5px; font-size:14px; font-weight:600; }
+    input,select { padding:9px 12px; border:1px solid #aabccb; border-radius:5px; background:white; color:var(--ink); min-height:43px; }
+    .search { flex:1; min-width:190px; }
+    .table-scroll { overflow-x:auto; max-height:70vh; }
+    table { width:100%; border-collapse:separate; border-spacing:0; text-align:left; font-size:14px; font-variant-numeric:tabular-nums; }
+    th { padding:12px 16px; background:#f5f8fb; color:var(--muted); font-weight:600; white-space:nowrap; }
+    td { padding:14px 16px; border-top:1px solid #e2e9ef; vertical-align:middle; }
+    tbody tr:hover { background:#f5f9fc; }
+    .matrix th,.matrix td { text-align:right; white-space:nowrap; min-width:104px; }
+    .matrix thead th { position:sticky; top:0; z-index:2; }
+    .matrix th:first-child,.matrix td:first-child { position:sticky; left:0; text-align:left; min-width:230px; background:white; z-index:1; }
+    .matrix thead th:first-child { background:#f5f8fb; z-index:3; }
+    .matrix .section-row td { background:var(--wash); font-weight:650; }
+    .matrix .total-row td { background:#e8f3f1; font-weight:650; }
+    .money { text-align:right; white-space:nowrap; }
+    .out { color:var(--negative); } .in { color:var(--accent); }
+    .foot { padding:14px 20px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
+    .pad { padding:24px; }
+    .rule { padding:16px 20px; border-left:4px solid var(--accent); background:white; margin-top:24px; }
+    .split { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+    dialog { border:1px solid var(--line); border-radius:10px; padding:28px; width:min(540px,calc(100vw - 32px)); color:var(--ink); }
+    dialog::backdrop { background:#19354b66; }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:20px 0; }
+    .wide { grid-column:1 / -1; }
+    [hidden] { display:none !important; }
+    @media(max-width:760px) { header { padding:20px 18px 0; } main { padding:24px 18px; } nav { gap:20px; } .split { grid-template-columns:1fr; } .local { display:block; margin:0; } h1 { font-size:26px; } td,th { padding:12px; } .matrix th:first-child,.matrix td:first-child { min-width:175px; } }
+  </style>
+</head>
+<body>
+  <div class="prototype">Proposta revista. Todos os valores são fictícios. Sem acesso aos seus dados.</div>
+  <div class="shell">
+    <header>
+      <div class="top"><div><span class="brand">Despesas</span><span class="local">Finanças pessoais no seu computador</span></div><div class="heading"><label>Ano / Geral<select id="year"><option>2026</option><option>2025</option><option value="general">Geral</option></select></label><button id="data-settings">Dados e cópias</button></div></div>
+      <nav id="area-nav" role="tablist" aria-label="Áreas da aplicação">
+        <button id="tab-movements" role="tab" aria-controls="movements" data-page="movements">Movimentos</button>
+        <button id="tab-reports" role="tab" aria-controls="reports" data-page="reports">Resumo anual</button>
+        <button id="tab-categories" role="tab" aria-controls="categories" data-page="categories">Categorias</button>
+        <button id="tab-imports" role="tab" aria-controls="imports" data-page="imports">Importar</button>
+      </nav>
+    </header>
+    <main>
+      <section id="reports" role="tabpanel" aria-labelledby="tab-reports">
+        <h1>Resumo anual de <span class="selected-year">2026</span></h1>
+        <p class="hint">Rendimentos, despesas, saldos disponíveis e investimentos em cada mês.</p>
+        <div class="rule">O acumulado mostra o saldo no fim de cada mês. O saldo disponível e o dinheiro aplicado ficam separados.</div>
+        <div class="panel"><div class="table-scroll" tabindex="0" aria-label="Resumo dos doze meses, deslocar horizontalmente"><table class="matrix"><thead id="annual-head"></thead><tbody id="annual-body"></tbody></table></div><div class="foot">Valores em euros. «Inicial» corresponde ao fecho do ano anterior. Meses sem movimentos mantêm os saldos.</div></div>
+        <p class="note">Investido = reforços líquidos do mês. Cada produto mostra o seu saldo acumulado. Património total = disponível + aplicações.</p>
+      </section>
+      <section id="general" aria-label="Geral, comparação dos anos" hidden>
+        <h1>Geral</h1><p class="hint">Compare os anos. Selecione um ano no topo para consultar os meses e movimentos.</p>
+        <div class="panel"><div class="table-scroll"><table><thead><tr><th>Indicador</th><th class="money">2025</th><th class="money">2026</th></tr></thead><tbody id="general-body"></tbody></table></div><div class="foot">Rendimentos, despesas, investido e lucro são valores do ano. Acumulado e aplicações são saldos de fecho.</div></div>
+      </section>
+      <section id="categories" role="tabpanel" aria-labelledby="tab-categories" hidden>
+        <div class="heading"><div><h1>Categorias de <span class="selected-year">2026</span></h1><p class="hint">Veja onde gastou em cada mês, com totais por grupo e categoria.</p></div><button id="manage">Gerir categorias</button></div>
+        <div class="panel"><div class="table-scroll" tabindex="0" aria-label="Categorias dos doze meses, deslocar horizontalmente"><table class="matrix"><thead id="category-head"></thead><tbody id="category-body"></tbody></table></div><div class="foot">Despesas com sinal negativo. Receitas e reembolsos preservam o sinal do movimento. Total corresponde à soma dos meses.</div></div>
+        <p class="note">Os nomes pertencem ao ano selecionado. Troque para 2025 para ver «Transportes», em vez de «Mobilidade».</p>
+      </section>
+      <section id="movements" role="tabpanel" aria-labelledby="tab-movements" hidden>
+        <div class="heading"><div><h1>Movimentos de <span class="selected-year">2026</span></h1><p class="hint">Registe o mês. Consulte o histórico por descrição ou categoria.</p></div><button class="primary" id="new">Novo movimento</button></div>
+        <div class="panel"><div class="filters"><label>Mês<select id="month"><option value="">Todos os meses</option><option value="01">Janeiro</option><option value="12" selected>Dezembro</option></select></label><label class="search">Descrição<input id="search" type="search" placeholder="Pesquisar, por exemplo, supermercado"></label><label>Tipo<select id="type"><option value="">Todos</option><option value="dbc">Despesa bancária</option><option value="dcr">Despesa por cartão</option><option value="rbc">Rendimento bancário</option><option value="fe">Fundo de emergência</option></select></label><label>Categoria<select id="category"><option value="">Todas</option></select></label></div><div class="table-scroll"><table><thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Categoria</th><th class="money">Valor</th></tr></thead><tbody id="ledger"></tbody></table></div><div class="foot" id="count"></div></div>
+        <p class="note">Na aplicação final: editar ou eliminar, pesquisar descrições semelhantes em todos os anos e exportar resultados filtrados.</p>
+      </section>
+      <section id="imports" role="tabpanel" aria-labelledby="tab-imports" hidden>
+        <h1>Importar movimentos</h1><p class="hint">CSV ou Excel do banco. Reveja os dados antes de guardar.</p>
+        <div class="panel pad"><h2>Identificar as colunas do ficheiro</h2><p>Exemplo: extrato-dezembro.csv. A aplicação final aceita CSV ou Excel, com escolha da folha.</p><div class="form-grid"><label>Coluna da data<select><option>Data valor</option><option>Data movimento</option></select></label><label>Formato da data<select><option>Dia / mês / ano</option><option>Ano / mês / dia</option></select></label><label>Coluna da descrição<select><option>Descrição</option><option>Detalhes</option></select></label><label>Coluna do valor<select><option>Montante</option><option>Débito e crédito separados</option></select></label><label>Origem dos movimentos<select><option>Banco</option><option>Cartão</option></select></label></div><p class="note">A aplicação final permite guardar esta correspondência para os próximos extratos do mesmo formato.</p></div>
+        <div class="panel pad"><h2>Rever antes de guardar</h2><p>Corrigir dados, escolher os tipos e categorias e excluir linhas indesejadas. Só a confirmação final grava os movimentos.</p><div class="table-scroll"><table><thead><tr><th>Incluir</th><th>Data</th><th>Descrição</th><th>Tipo</th><th>Categoria</th><th class="money">Valor</th><th>Revisão</th></tr></thead><tbody><tr><td><input type="checkbox" checked aria-label="Incluir supermercado"></td><td>08/12/2026</td><td>Compra supermercado</td><td><select aria-label="Tipo do supermercado"><option>Despesa bancária</option><option>Rendimento bancário</option><option>Fundo de emergência</option></select></td><td>Supermercado</td><td class="money out">-82,40 €</td><td>Pronto</td></tr><tr><td><input type="checkbox" aria-label="Incluir possível duplicado"></td><td>03/12/2026</td><td>Renda de dezembro</td><td>Despesa bancária</td><td>Renda / Prestação</td><td class="money out">-650,00 €</td><td>Possível duplicado</td></tr><tr><td><input type="checkbox" checked aria-label="Incluir compra no cartão"></td><td>12/12/2026</td><td>Compra no cartão</td><td>Despesa por cartão</td><td><select aria-label="Categoria da compra"><option>Sem categoria</option><option>Comer fora</option><option>Supermercado</option></select></td><td class="money out">-31,50 €</td><td>Escolher categoria</td></tr></tbody></table></div><p class="note">Exemplo visual. Sem importação real. Possíveis duplicados ficam assinalados para decisão, nunca são eliminados automaticamente. Linhas inválidas ficam identificadas para correção ou exclusão explícita.</p></div>
+      </section>
+    </main>
+  </div>
+  <dialog id="entry"><h2>Novo movimento</h2><p class="hint">Formulário de exemplo. Nada será guardado.</p><div class="form-grid"><label>Data<input type="date" value="2026-12-12"></label><label>Valor (€)<input type="number" step=".01" placeholder="-31,50"></label><label class="wide">Descrição<input placeholder="Compra, pagamento ou recebimento"></label><label>Tipo<select><option>Despesa bancária</option><option>Despesa por cartão</option><option>Rendimento bancário</option><option>Rendimento por cartão</option><option>Fundo de emergência</option><option>Depósito a prazo</option><option>Certificados</option><option>Plano de investimento</option></select></label><label>Categoria<select><option>Sem categoria</option><option>Supermercado</option><option>Comer fora</option></select></label></div><button data-close="entry">Fechar exemplo</button></dialog>
+  <dialog id="category-dialog"><h2>Gerir categorias de <span class="selected-year">2026</span></h2><p>Escolha uma categoria para editar ou preencha uma nova.</p><div class="form-grid"><label class="wide">Categoria<select><option>Nova categoria</option><option>Supermercado</option><option>Comer fora</option></select></label><label class="wide">Nome<input placeholder="Nome da categoria"></label><label>Grupo<select><option>Casa</option><option>Carro</option><option>Educação</option><option>Saúde</option><option>Lazer</option><option>Outros</option><option>Seguros</option><option>Impostos</option><option>Receitas</option></select></label><label>Estado<select><option>Ativa</option><option>Arquivada</option></select></label></div><p>As alterações aplicam-se apenas ao ano selecionado. Arquivar impede novas atribuições, mas mantém os movimentos e totais existentes.</p><p>Renomear mantém a ligação à categoria dos outros anos. Uma categoria nova recebe uma ligação própria. O próximo ano herda a lista anterior.</p><p class="note">Exemplo de formulário. Nada será guardado.</p><button data-close="category-dialog">Fechar exemplo</button></dialog>
+  <dialog id="data-dialog"><h2>Dados e cópias</h2><p>Estas são ações ocasionais, não uma área de trabalho diária.</p><h3>Trazer o histórico do Excel</h3><p>Migrar Despesas.xlsm recupera movimentos, categorias e saldos iniciais, verifica os totais e apresenta diferenças. O original fica intacto.</p><h3>Criar ou restaurar uma cópia</h3><p>A base SQLite guarda todos os dados num ficheiro local. Uma cópia consistente permite recuperar o histórico ou mudar entre Windows e macOS.</p><p class="note">A restauração pede confirmação e preserva uma cópia dos dados atuais. Esta proposta não executa estas ações.</p><button data-close="data-dialog">Fechar exemplo</button></dialog>
+  <script>
+    const rows = [
+      { date:'2026-12-01', description:'Salário de dezembro', amount:2200, type:'rbc', category:'Salários' },
+      { date:'2026-12-03', description:'Renda de dezembro', amount:-650, type:'dbc', category:'Renda / Prestação' },
+      { date:'2026-12-08', description:'Compra supermercado', amount:-82.4, type:'dbc', category:'Supermercado' },
+      { date:'2026-12-10', description:'Jantar', amount:-31.5, type:'dcr', category:'Comer fora' },
+      { date:'2026-12-11', description:'Passe de transportes', amount:-18, type:'dbc', category:'Mobilidade' },
+      { date:'2026-12-12', description:'Reforço da poupança', amount:-150, type:'fe', category:'Sem categoria' },
+      { date:'2026-01-02', description:'Salário de janeiro', amount:2100, type:'rbc', category:'Salários' },
+      { date:'2026-01-06', description:'Compra supermercado', amount:-75, type:'dbc', category:'Supermercado' },
+      { date:'2025-12-01', description:'Salário de dezembro', amount:2050, type:'rbc', category:'Salários' },
+      { date:'2025-12-04', description:'Renda de dezembro', amount:-600, type:'dbc', category:'Renda / Prestação' },
+      { date:'2025-12-08', description:'Compra supermercado', amount:-72, type:'dbc', category:'Supermercado' },
+      { date:'2025-12-11', description:'Passe de transportes', amount:-18, type:'dbc', category:'Transportes' }
+    ];
+    const months = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    const kinds = { rbc:'Rendimento bancário', dbc:'Despesa bancária', dcr:'Despesa por cartão', fe:'Fundo de emergência' };
+    const products = [['fe','Fundo de emergência'],['dp','Depósitos a prazo'],['crt','Certificados'],['pi','Plano de investimento']];
+    const money = value => value.toLocaleString('pt-PT',{ minimumFractionDigits:2,maximumFractionDigits:2 });
+    const sum = list => list.reduce((value,r) => value+r.amount,0);
+    const sumType = (list,types) => sum(list.filter(r => types.includes(r.type)));
+    const year = document.getElementById('year');
+    const month = document.getElementById('month');
+    const search = document.getElementById('search');
+    const type = document.getElementById('type');
+    const category = document.getElementById('category');
+    const initial2025 = { bank:1000,card:100,fe:2000,dp:5000,crt:1500,pi:3000 };
+    function monthlyReport(y) {
+      const initial = y === '2025' ? initial2025 : monthlyReport('2025').months[11].balances;
+      let balances = { ...initial };
+      const data = months.map((_,index) => {
+        const list = rows.filter(r => r.date.startsWith(y) && Number(r.date.slice(5,7)) === index+1);
+        const incomeBank = sumType(list,['rbc']), incomeCard = sumType(list,['rcr']);
+        const expenseBank = sumType(list,['dbc']), expenseCard = sumType(list,['dcr']);
+        const invested = -sumType(list,products.map(p => p[0]));
+        balances = { ...balances, bank:balances.bank+incomeBank+expenseBank-invested, card:balances.card+incomeCard+expenseCard };
+        products.forEach(([key]) => balances[key] -= sumType(list,[key]));
+        return { incomeBank,incomeCard,income:incomeBank+incomeCard,expenseBank,expenseCard,expense:expenseBank+expenseCard,invested,profit:incomeBank+incomeCard+expenseBank+expenseCard,balances:{...balances} };
+      });
+      return { initial,months:data };
+    }
+    function gridRow(label,values,last,first,style='') {
+      return `<tr class="${style}"><td>${label}</td>${first !== undefined ? `<td>${first === null ? '—' : money(first)}</td>` : ''}${values.map(v => `<td>${money(v)}</td>`).join('')}<td>${money(last)}</td></tr>`;
+    }
+    function render() {
+      document.querySelectorAll('.selected-year').forEach(el => el.textContent=year.value);
+      const report = monthlyReport(year.value), data = report.months, initial = report.initial;
+      const head = `<tr><th>Indicador</th><th>Inicial</th>${months.map(m => `<th>${m}</th>`).join('')}<th>Total / Fecho</th></tr>`;
+      document.getElementById('annual-head').innerHTML=head;
+      const flow = (label,key,style='') => gridRow(label,data.map(m => m[key]),data.reduce((sum,m) => sum+m[key],0),null,style);
+      const balance = (label,calculate,style='') => gridRow(label,data.map(m => calculate(m.balances)),calculate(data[11].balances),calculate(initial),style);
+      let annual = flow('Rendimentos · Banco','incomeBank')+flow('Rendimentos · Cartão','incomeCard')+flow('Rendimentos · Total','income','section-row');
+      annual += flow('Despesas · Banco','expenseBank')+flow('Despesas · Cartão','expenseCard')+flow('Despesas · Total','expense','section-row');
+      annual += flow('Investido no mês','invested')+flow('Lucro','profit','section-row');
+      annual += balance('Acumulado · Banco',b => b.bank)+balance('Acumulado · Cartão',b => b.card)+balance('Acumulado · Disponível',b => b.bank+b.card,'total-row');
+      products.forEach(([key,label]) => annual += balance(label,b => b[key]));
+      annual += balance('Aplicações · Total',b => products.reduce((sum,[key]) => sum+b[key],0),'section-row');
+      annual += balance('Património total',b => b.bank+b.card+products.reduce((sum,[key]) => sum+b[key],0),'total-row');
+      document.getElementById('annual-body').innerHTML=annual;
+      const reports = ['2025','2026'].map(monthlyReport);
+      const generalFlow = (label,key) => `<tr><td>${label}</td>${reports.map(r => `<td class="money">${money(r.months.reduce((sum,m) => sum+m[key],0))}</td>`).join('')}</tr>`;
+      const generalBalance = (label,calculate) => `<tr><td>${label}</td>${reports.map(r => `<td class="money">${money(calculate(r.months[11].balances))}</td>`).join('')}</tr>`;
+      document.getElementById('general-body').innerHTML=generalFlow('Rendimentos','income')+generalFlow('Despesas','expense')+generalFlow('Investido','invested')+generalFlow('Lucro','profit')+products.map(([key,label]) => generalBalance(label,b => b[key])).join('');
+      const annualRows = rows.filter(r => r.date.startsWith(year.value));
+      document.getElementById('category-head').innerHTML=`<tr><th>Grupo / Categoria</th>${months.map(m => `<th>${m}</th>`).join('')}<th>Total</th></tr>`;
+      const groups = [
+        ['Casa',['Renda / Prestação','Supermercado'],'d'],
+        ['Outros',[year.value === '2026' ? 'Mobilidade':'Transportes'],'d'],
+        ['Lazer',['Comer fora'],'d'],
+        ['Receitas',['Salários'],'r']
+      ];
+      let categories='';
+      groups.forEach(([group,names,prefix]) => {
+        const values = names.map(name => months.map((_,i) => sum(annualRows.filter(r => r.category===name && Number(r.date.slice(5,7))===i+1))));
+        const totals=months.map((_,i) => values.reduce((sum,v) => sum+v[i],0));
+        categories += gridRow(group,totals,totals.reduce((a,b) => a+b,0),undefined,'section-row');
+        names.forEach((name,index) => categories += gridRow(name,values[index],values[index].reduce((a,b) => a+b,0)));
+      });
+      categories += gridRow('Total despesas',data.map(m => m.expense),data.reduce((s,m) => s+m.expense,0),undefined,'total-row');
+      categories += gridRow('Total receitas',data.map(m => m.income),data.reduce((s,m) => s+m.income,0),undefined,'total-row');
+      categories += gridRow('Lucro',data.map(m => m.profit),data.reduce((s,m) => s+m.profit,0),undefined,'total-row');
+      document.getElementById('category-body').innerHTML=categories;
+      const filtered=annualRows.filter(r => (!month.value || r.date.slice(5,7)===month.value) && (!type.value || r.type===type.value) && (!category.value || r.category===category.value) && r.description.toLocaleLowerCase('pt-PT').includes(search.value.toLocaleLowerCase('pt-PT')));
+      document.getElementById('ledger').innerHTML=filtered.length ? filtered.map(r => `<tr><td>${r.date.split('-').reverse().join('/')}</td><td>${r.description}</td><td>${kinds[r.type]}</td><td>${r.category}</td><td class="money ${r.amount < 0 ? 'out':'in'}">${money(r.amount)} €</td></tr>`).join('') : '<tr><td colspan="5">Sem movimentos para estes filtros. Altere a pesquisa ou escolha outro mês.</td></tr>';
+      document.getElementById('count').textContent=`${filtered.length} movimentos fictícios · Total filtrado: ${money(sum(filtered))} €`;
+    }
+    function updateCategories() {
+      if(year.value==='general') {
+        document.getElementById('area-nav').hidden=true;
+        ['movements','reports','categories','imports'].forEach(id => document.getElementById(id).hidden=true);
+        document.getElementById('general').hidden=false;
+        return;
+      }
+      document.getElementById('area-nav').hidden=false;
+      document.getElementById('general').hidden=true;
+      category.innerHTML='<option value="">Todas</option>'+[...new Set(rows.filter(r => r.date.startsWith(year.value)).map(r => r.category))].map(c => `<option>${c}</option>`).join('');
+      render();
+      activate(tabs.find(tab => tab.getAttribute('aria-selected')==='true') || tabs[1]);
+    }
+    const tabs=[...document.querySelectorAll('[data-page]')];
+    function activate(tab) {
+      tabs.forEach(button => { const selected=button===tab; button.setAttribute('aria-selected',String(selected)); button.tabIndex=selected ? 0:-1; document.getElementById(button.dataset.page).hidden=!selected; });
+    }
+    tabs.forEach((tab,index) => {
+      tab.addEventListener('click',() => activate(tab));
+      tab.addEventListener('keydown',event => {
+        let next;
+        if(event.key==='ArrowRight') next=tabs[(index+1)%tabs.length];
+        if(event.key==='ArrowLeft') next=tabs[(index+tabs.length-1)%tabs.length];
+        if(event.key==='Home') next=tabs[0];
+        if(event.key==='End') next=tabs[tabs.length-1];
+        if(next) { event.preventDefault(); activate(next); next.focus(); }
+      });
+    });
+    year.addEventListener('change',updateCategories);
+    [month,type,category].forEach(el => el.addEventListener('change',render));
+    search.addEventListener('input',render);
+    document.getElementById('new').addEventListener('click',() => document.getElementById('entry').showModal());
+    document.getElementById('manage').addEventListener('click',() => document.getElementById('category-dialog').showModal());
+    document.getElementById('data-settings').addEventListener('click',() => document.getElementById('data-dialog').showModal());
+    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click',() => document.getElementById(button.dataset.close).close()));
+    updateCategories();
+    activate(tabs[1]);
+  </script>
+</body>
+</html>
