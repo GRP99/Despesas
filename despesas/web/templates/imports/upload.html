@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Importar extrato | Despesas{% endblock %}
+{% block content %}
+<h1>Importar extrato</h1>
+<p class="hint">Carregue o extrato do banco ou do cartão em CSV ou Excel. Antes de gravar, escolhe as colunas, revê cada linha e confirma. Cada movimento fica no ano da sua data.</p>
+
+{%- if error %}
+<div class="rule alert" role="alert">{{ error }}</div>
+{%- endif %}
+
+<form class="panel pad" method="post" action="{{ url_for('imports.upload', year=year) }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="form-grid">
+    <label for="ficheiro" class="wide">Ficheiro (.csv, .xlsx ou .xlsm)
+      <input type="file" id="ficheiro" name="ficheiro" accept=".csv,.xlsx,.xlsm" required>
+    </label>
+    <label for="profile">Perfil de colunas
+      <select id="profile" name="profile">
+        <option value="">Sem perfil</option>
+        {%- for name in profiles %}
+        <option value="{{ name }}">{{ name }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+  </div>
+  <p class="note">Um perfil preenche as colunas e formatos guardados numa importação anterior. Pode alterá-los no passo seguinte.</p>
+  <div class="actions">
+    <button type="submit" class="primary">Carregar e escolher colunas</button>
+    <a href="{{ url_for('movements.list_movements', year=year) }}">Voltar a Movimentos</a>
+  </div>
+</form>
+{% endblock %}

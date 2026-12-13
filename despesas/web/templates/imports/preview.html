@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Pré-visualização da importação | Despesas{% endblock %}
+{% block content %}
+<h1>Pré-visualização</h1>
+<p class="hint">Ficheiro: {{ file_name }}. Reveja e corrija as linhas. Só as linhas marcadas são importadas, cada uma no ano da sua data. Nada é gravado até confirmar.</p>
+
+{%- for message in get_flashed_messages() %}
+<div class="rule" role="status">{{ message }}</div>
+{%- endfor %}
+{%- if error or problems %}
+<div class="rule alert" role="alert">
+  {%- if error %}<p>{{ error }}</p>{% endif %}
+  {%- if problems %}
+  <p>Corrija estas linhas, desmarque-as ou decida os duplicados antes de confirmar:</p>
+  <ul>
+    {%- for problem in problems %}
+    <li>{{ problem }}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+</div>
+{%- endif %}
+
+<form class="panel" method="post" action="{{ url_for('imports.preview', year=year, token=token) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p class="summary">{{ rows|length }} linhas no ficheiro. {{ selected_count }} marcadas para importar, total {{ selected_cents|eur }}.</p>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Importar</th>
+          <th scope="col">Linha</th>
+          <th scope="col">Data</th>
+          <th scope="col">Descrição</th>
+          <th scope="col">Valor (€)</th>
+          <th scope="col">Tipo</th>
+          <th scope="col">Categoria</th>
+          <th scope="col">Avisos</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for row in rows %}
+        {%- set i = loop.index0 %}
+        {%- set prefix = "rows-" ~ i ~ "-" %}
+        <tr>
+          <td><input type="checkbox" name="{{ prefix }}selected" value="1" aria-label="Importar a linha {{ row.source_row }}"{% if row.selected %} checked{% endif %}></td>
+          <th scope="row">{{ row.source_row }}</th>
+          <td>
+            <input name="{{ prefix }}date" value="{{ row.date }}" placeholder="dd/mm/aaaa" inputmode="numeric" size="10" aria-label="Data da linha {{ row.source_row }}"{% if row.errors.date %} aria-invalid="true"{% endif %}>
+            {%- if row.errors.date %}<div class="field-error">{{ row.errors.date }}</div>{% endif %}
+          </td>
+          <td>
+            <input name="{{ prefix }}description" value="{{ row.description }}" aria-label="Descrição da linha {{ row.source_row }}"{% if row.errors.description %} aria-invalid="true"{% endif %}>
+            {%- if row.errors.description %}<div class="field-error">{{ row.errors.description }}</div>{% endif %}
+          </td>
+          <td class="money">
+            <input name="{{ prefix }}amount" value="{{ row.amount }}" inputmode="decimal" size="12" aria-label="Valor da linha {{ row.source_row }}"{% if row.errors.amount %} aria-invalid="true"{% endif %}>
+            {%- if row.errors.amount %}<div class="field-error">{{ row.errors.amount }}</div>{% endif %}
+            <div class="note">No ficheiro: {{ row.raw_amount }}</div>
+          </td>
+          <td>
+            <select name="{{ prefix }}type" aria-label="Tipo da linha {{ row.source_row }}"{% if row.errors.type %} aria-invalid="true"{% endif %}>
+              {%- if not row.type %}
+              <option value="" selected>Escolher…</option>
+              {%- endif %}
+              {%- for kind, label in types.items() %}
+              <option value="{{ kind.value }}"{% if row.type == kind.value %} selected{% endif %}>{{ label }}</option>
+              {%- endfor %}
+            </select>
+            {%- if row.errors.type %}<div class="field-error">{{ row.errors.type }}</div>{% endif %}
+          </td>
+          <td>
+            {%- set groups = category_groups[row_years[i]] %}
+            <select name="{{ prefix }}category" aria-label="Categoria da linha {{ row.source_row }}"{% if row.errors.category %} aria-invalid="true"{% endif %}>
+              <option value="">Sem categoria</option>
+              {%- set ns = namespace(found=not row.category) %}
+              {%- for group_label, items in groups %}
+              <optgroup label="{{ group_label }}">
+                {%- for value, label in items %}
+                {%- if row.category == value %}{% set ns.found = true %}{% endif %}
+                <option value="{{ value }}"{% if row.category == value %} selected{% endif %}>{{ label }}</option>
+                {%- endfor %}
+              </optgroup>
+              {%- endfor %}
+              {%- if not ns.found %}
+              <option value="{{ row.category }}" selected>Categoria indisponível em {{ row_years[i] }}</option>
+              {%- endif %}
+            </select>
+            {%- if row.errors.category %}<div class="field-error">{{ row.errors.category }}</div>{% endif %}
+          </td>
+          <td>
+            {%- for note in row.notes %}
+            <div class="note">No ficheiro: {{ note }}</div>
+            {%- endfor %}
+            {%- if row.duplicate_of is not none %}
+            <label>{{ duplicate_note(row, rows) }}
+              <select name="{{ prefix }}duplicate">
+                <option value=""{% if not row.duplicate %} selected{% endif %}>Decidir…</option>
+                {%- for value, label in duplicate_choices.items() %}
+                <option value="{{ value }}"{% if row.duplicate == value %} selected{% endif %}>{{ label }}</option>
+                {%- endfor %}
+              </select>
+            </label>
+            {%- endif %}
+          </td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="actions pad">
+    <button type="submit" name="acao" value="recalcular">Recalcular</button>
+    <button type="submit" name="acao" value="confirmar" class="primary">Confirmar e importar</button>
+    <a href="{{ url_for('imports.mapping', year=year, token=token) }}">Voltar às colunas</a>
+  </div>
+</form>
+{% endblock %}

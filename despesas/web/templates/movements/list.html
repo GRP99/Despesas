@@ -11,6 +11,9 @@
     <a class="button primary" href="{{ url_for('movements.new_movement', year=year) }}">Novo movimento</a>
   </div>
 </div>
+{%- for message in get_flashed_messages() %}
+<div class="rule" role="status">{{ message }}</div>
+{%- endfor %}
 
 <div class="panel">
   <form class="filters" method="get" action="{{ url_for('movements.list_movements', year=year) }}">

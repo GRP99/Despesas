@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Escolher colunas | Despesas{% endblock %}
+{% block content %}
+{%- macro field_attrs(name) -%}
+id="{{ name }}" name="{{ name }}"{% if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{%- endmacro %}
+{%- macro field_error(name) -%}
+{% if errors[name] %}<span class="field-error" id="{{ name }}-error">{{ errors[name] }}</span>{% endif %}
+{%- endmacro %}
+{%- macro options(choices, current) -%}
+{%- for value, label in choices.items() %}
+<option value="{{ value }}"{% if current == value %} selected{% endif %}>{{ label }}</option>
+{%- endfor %}
+{%- endmacro %}
+{%- macro column_select(name, label, optional) -%}
+<label for="{{ name }}">{{ label }}
+  <select {{ field_attrs(name) }}>
+    <option value="">{% if optional %}Nenhuma{% else %}Escolher…{% endif %}</option>
+    {%- for header in (table.headers if table else ()) %}
+    <option value="{{ header }}"{% if values[name] == header %} selected{% endif %}>{{ header }}</option>
+    {%- endfor %}
+  </select>
+  {{ field_error(name) }}
+</label>
+{%- endmacro %}
+<h1>Escolher colunas</h1>
+<p class="hint">Ficheiro: {{ file_name }}. Indique a linha do cabeçalho e as colunas do extrato. Nada é gravado neste passo, exceto o perfil, se lhe der um nome.</p>
+
+{%- if error %}
+<div class="rule alert" role="alert">{{ error }}</div>
+{%- elif errors %}
+<div class="rule alert" role="alert">Corrija os campos assinalados e continue de novo.</div>
+{%- endif %}
+
+<form class="panel pad" method="post" action="{{ url_for('imports.mapping', year=year, token=token) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Leitura do ficheiro</h2>
+  <div class="form-grid">
+    {%- if kind == "xlsx" %}
+    <label for="sheet">Folha
+      {%- if sheets %}
+      <select {{ field_attrs("sheet") }}>
+        {%- for name in sheets %}
+        <option value="{{ name }}"{% if values.sheet == name %} selected{% endif %}>{{ name }}</option>
+        {%- endfor %}
+      </select>
+      {%- else %}
+      <input {{ field_attrs("sheet") }} value="{{ values.sheet }}" placeholder="Nome da folha" autocomplete="off">
+      {%- endif %}
+      {{ field_error("sheet") }}
+    </label>
+    {%- else %}
+    <label for="encoding">Codificação
+      <select {{ field_attrs("encoding") }}>
+        {{ options(encodings, values.encoding) }}
+      </select>
+      {{ field_error("encoding") }}
+    </label>
+    {%- endif %}
+    <label for="header_row">Linha do cabeçalho
+      <input type="number" id="header_row" name="header_row" value="{{ values.header_row }}" min="1" max="{{ max_header_row }}" required{% if errors.header_row %} aria-invalid="true" aria-describedby="header_row-error"{% endif %}>
+      {{ field_error("header_row") }}
+    </label>
+  </div>
+  <div class="actions">
+    <button type="submit" name="acao" value="ler">Ler de novo</button>
+    <span class="note">Use depois de mudar a folha, a codificação ou a linha do cabeçalho.</span>
+  </div>
+
+  {%- if read_error %}
+  <div class="rule alert" role="alert">{{ read_error }} <a href="{{ url_for('imports.upload', year=year) }}">Carregar outro ficheiro</a></div>
+  {%- else %}
+  <h2 class="section-title">Primeiras linhas</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th scope="col">Linha</th><th scope="col" colspan="{{ table.headers|length }}">Conteúdo</th></tr></thead>
+      <tbody>
+        {%- for role, number, cells in lines %}
+        <tr>
+          {%- if role == "preamble" %}
+          <th scope="row">Acima do cabeçalho</th>
+          {%- elif role == "header" %}
+          <th scope="row">{{ header_row }}: cabeçalho</th>
+          {%- else %}
+          <th scope="row">{{ number }}</th>
+          {%- endif %}
+          {%- for cell in cells %}
+          <td>{% if role == "header" %}<strong>{{ cell }}</strong>{% else %}{{ cell }}{% endif %}</td>
+          {%- endfor %}
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {%- endif %}
+
+  <h2 class="section-title">Colunas e formatos</h2>
+  <div class="form-grid">
+    {{ column_select("date_column", "Data", false) }}
+    {{ column_select("description_column", "Descrição", false) }}
+    {{ column_select("amount_column", "Valor com sinal", true) }}
+    <span class="note">Ou, se o extrato separa saídas e entradas, escolha as colunas de débito e crédito.</span>
+    {{ column_select("debit_column", "Débito", true) }}
+    {{ column_select("credit_column", "Crédito", true) }}
+    <label for="decimal_separator">Separador decimal
+      <select {{ field_attrs("decimal_separator") }}>
+        {{ options(separators, values.decimal_separator) }}
+      </select>
+      {{ field_error("decimal_separator") }}
+    </label>
+    <label for="date_format">Formato da data
+      <select {{ field_attrs("date_format") }}>
+        {{ options(date_formats, values.date_format) }}
+      </select>
+      {{ field_error("date_format") }}
+    </label>
+    <label for="account">Conta do extrato
+      <select {{ field_attrs("account") }}>
+        {{ options(accounts, values.account) }}
+      </select>
+      {{ field_error("account") }}
+    </label>
+    <label for="profile_name">Guardar como perfil (opcional)
+      <input {{ field_attrs("profile_name") }} value="{{ values.profile_name }}" placeholder="Nome do banco ou do cartão" autocomplete="off">
+      {{ field_error("profile_name") }}
+    </label>
+  </div>
+  <div class="actions">
+    <button type="submit" name="acao" value="continuar" class="primary">Continuar para a pré-visualização</button>
+    <a href="{{ url_for('imports.upload', year=year) }}">Carregar outro ficheiro</a>
+  </div>
+</form>
+{% endblock %}

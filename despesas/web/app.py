@@ -88,6 +88,7 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
 
     from despesas.web.categories import bp as categories_bp
     from despesas.web.data import bp as data_bp
+    from despesas.web.imports import bp as imports_bp
     from despesas.web.movements import bp as movements_bp
     from despesas.web.reports import bp as reports_bp
 
@@ -95,6 +96,7 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
     app.register_blueprint(reports_bp)
     app.register_blueprint(categories_bp)
     app.register_blueprint(data_bp)
+    app.register_blueprint(imports_bp)
 
     @app.context_processor
     def navigation():
