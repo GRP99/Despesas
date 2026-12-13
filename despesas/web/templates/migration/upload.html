@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Migrar Despesas.xlsm | Despesas{% endblock %}
+{% block content %}
+<h1>Migrar Despesas.xlsm</h1>
+<p class="hint">Importa o histórico do livro Excel para uma base de dados vazia. O ficheiro Excel não é alterado. Antes de gravar, vê o resumo de cada folha e decide cada questão encontrada.</p>
+
+{%- if error %}
+<div class="rule alert" role="alert">{{ error }}</div>
+{%- endif %}
+
+<form class="panel pad" method="post" action="{{ url_for('data.migration_upload') }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Livro Excel</h2>
+  <p class="hint">Feche o Excel e escolha uma cópia do livro, guardada como .xlsx ou .xlsm.</p>
+  <div class="form-grid">
+    <label for="ficheiro" class="wide">Ficheiro
+      <input type="file" id="ficheiro" name="ficheiro" accept=".xlsx,.xlsm" required>
+    </label>
+  </div>
+  <div class="actions">
+    <button type="submit" class="primary">Carregar e rever</button>
+    <a href="{{ url_for('data.index') }}">Voltar a Dados e cópias</a>
+  </div>
+</form>
+{% endblock %}

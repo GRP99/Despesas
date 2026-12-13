@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}Rever migração | Despesas{% endblock %}
+{% block content %}
+{%- macro error_attrs(prefix, name, errs) -%}
+{% if errs[name] %} aria-invalid="true" aria-describedby="{{ prefix }}-{{ name }}-error"{% endif %}
+{%- endmacro %}
+{%- macro error_text(prefix, name, errs) -%}
+{% if errs[name] %}<span class="field-error" id="{{ prefix }}-{{ name }}-error">{{ errs[name] }}</span>{% endif %}
+{%- endmacro %}
+<h1>Rever migração</h1>
+<p class="hint">Ficheiro: <code>{{ file_name }}</code>. Nada é gravado até confirmar. Cada decisão fica guardada enquanto revê, durante uma hora sem atividade.</p>
+
+{%- if error %}
+<div class="rule alert" role="alert">{{ error }}</div>
+{%- elif errors %}
+<div class="rule alert" role="alert">Corrija os campos assinalados e guarde a decisão de novo.</div>
+{%- endif %}
+{%- if has_records and not error %}
+<div class="rule alert" role="alert">A base de dados já tem dados. A migração só é feita numa base de dados vazia.</div>
+{%- endif %}
+
+<div class="panel">
+  <h2 class="pad">Folhas de movimentos</h2>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th scope="col">Folha</th><th scope="col" class="money">Movimentos</th><th scope="col" class="money">Total</th><th scope="col" class="money">Excluídas</th></tr>
+      </thead>
+      <tbody>
+        {%- for summary in review.sheet_summaries %}
+        <tr>
+          <td>{{ summary.sheet }}</td>
+          <td class="money">{{ summary.count }}</td>
+          <td class="money">{{ summary.total_cents | eur }}</td>
+          <td class="money">{{ summary.excluded }}</td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="note pad">O total soma os movimentos com decisão completa, com sinal: entradas positivas, saídas negativas.</p>
+</div>
+
+{%- if review.openings %}
+<div class="panel pad">
+  <h2>Saldos iniciais confirmados</h2>
+  <ul>
+    {%- for opening in review.openings %}
+    <li>{{ accounts[opening.account] }}: {{ opening.cents | eur }} ({{ opening.source }})</li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+
+{%- if review.excluded %}
+<div class="panel pad">
+  <h2>Linhas excluídas</h2>
+  <ul>
+    {%- for row in review.excluded %}
+    <li>{{ row.sheet }}!{{ row.row }}: {{ row.reason }}</li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+
+<h2 class="section-title">Questões</h2>
+{%- set open_count = review.unresolved | length %}
+<p role="status">
+  {%- if open_count == 0 %}Todas as questões estão resolvidas.
+  {%- elif open_count == 1 %}1 questão por resolver.
+  {%- else %}{{ open_count }} questões por resolver.{% endif -%}
+</p>
+
+{%- for issue in review.issues %}
+{%- set prefix = anchor(issue.key) %}
+{%- set decision = decisions.get(issue.key) %}
+{%- set mine = error_key == issue.key %}
+{%- set errs = errors if mine else {} %}
+<section class="panel pad" id="{{ prefix }}">
+  <p>
+    {%- if not issue.options %}<strong>Nota.</strong>
+    {%- elif issue.key in open_keys %}<strong>Por resolver.</strong>
+    {%- else %}<strong>Resolvida.</strong>{% endif %}
+    {{ issue.message_pt }}
+  </p>
+  <p class="note">Folha {{ issue.sheet }}{% if issue.row %}, linha {{ issue.row }}{% endif %}. {{ issue.rows }} {{ "linha abrangida" if issue.rows == 1 else "linhas abrangidas" }}.
+    {%- if issue.suggestions %} Sugestões: {{ issue.suggestions | join(", ") }}.{% endif %}</p>
+  {%- if decision and issue.options %}
+  <p>Decisão: {{ describe(decision) }}</p>
+  {%- endif %}
+  {%- if issue.options %}
+  {%- set fields = issue_fields(issue) %}
+  {%- set chosen = submitted.get("escolha") if mine else (decision.choice if decision else "") %}
+  <form method="post" action="{{ url_for('data.migration_resolve', token=token) }}" data-issue-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="questao" value="{{ issue.key }}">
+    <div class="form-grid">
+      <label>Decisão
+        <select name="escolha" data-choice required{{ error_attrs(prefix, "escolha", errs) }}>
+          <option value=""{% if chosen not in issue.options %} selected{% endif %} disabled>Escolher…</option>
+          {%- for option in issue.options %}
+          <option value="{{ option }}"{% if option == chosen %} selected{% endif %}>{{ choice_label(option) }}</option>
+          {%- endfor %}
+        </select>
+        {{ error_text(prefix, "escolha", errs) }}
+      </label>
+      {%- if "valor" in fields %}
+      {%- set value = submitted.get("valor", "") if mine else (amount_text(decision.cents) if decision and decision.cents is not none else "") %}
+      <label data-choices="{{ fields['valor'] | join(' ') }}">Valor (€){% if "value" not in fields["valor"] %}, opcional{% endif %}
+        <input name="valor" value="{{ value }}" placeholder="-31,50" inputmode="decimal" autocomplete="off"{{ error_attrs(prefix, "valor", errs) }}>
+        {{ error_text(prefix, "valor", errs) }}
+      </label>
+      {%- endif %}
+      {%- if "data" in fields %}
+      {%- set value = submitted.get("data", "") if mine else (decision.effective_date | pt_date if decision and decision.effective_date else "") %}
+      <label data-choices="{{ fields['data'] | join(' ') }}">Data{% if "date" not in fields["data"] %}, opcional{% endif %}
+        <input name="data" value="{{ value }}" placeholder="dd/mm/aaaa" inputmode="numeric" autocomplete="off"{{ error_attrs(prefix, "data", errs) }}>
+        {{ error_text(prefix, "data", errs) }}
+      </label>
+      {%- endif %}
+      {%- if "conta" in fields %}
+      {%- set value = submitted.get("conta", "") if mine else (decision.value or "" if decision else "") %}
+      <label data-choices="{{ fields['conta'] | join(' ') }}">Conta, opcional
+        <select name="conta"{{ error_attrs(prefix, "conta", errs) }}>
+          <option value="">A conta do livro</option>
+          {%- for code, label in accounts.items() %}
+          <option value="{{ code }}"{% if value == code %} selected{% endif %}>{{ label }}</option>
+          {%- endfor %}
+        </select>
+        {{ error_text(prefix, "conta", errs) }}
+      </label>
+      {%- endif %}
+      {%- if "motivo" in fields %}
+      {%- set value = submitted.get("motivo", "") if mine else (decision.reason or "" if decision else "") %}
+      <label class="wide" data-choices="{{ fields['motivo'] | join(' ') }}">Motivo, obrigatório para {% for option in fields["motivo"] %}{{ choice_label(option) | lower }}{{ " ou " if loop.revindex == 2 else ", " if not loop.last }}{% endfor %}
+        <input name="motivo" value="{{ value }}" autocomplete="off"{{ error_attrs(prefix, "motivo", errs) }}>
+        {{ error_text(prefix, "motivo", errs) }}
+      </label>
+      {%- endif %}
+    </div>
+    <div class="actions">
+      <button type="submit">{{ "Alterar decisão" if decision else "Guardar decisão" }}</button>
+    </div>
+  </form>
+  {%- endif %}
+</section>
+{%- endfor %}
+
+{%- if row_overrides %}
+<div class="panel pad">
+  <h2>Decisões por linha</h2>
+  <ul>
+    {%- for item in row_overrides %}
+    <li>
+      <form method="post" action="{{ url_for('data.migration_resolve', token=token) }}" class="actions">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="acao" value="remover">
+        <input type="hidden" name="questao" value="{{ item.issue_key }}">
+        <span>{{ item.issue_key.removeprefix("row:") }}: {{ describe(item) }}</span>
+        <button type="submit">Remover</button>
+      </form>
+    </li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+
+{%- set errs = errors if error_key == row_form else {} %}
+{%- set mine = error_key == row_form %}
+<form class="panel pad" method="post" action="{{ url_for('data.migration_resolve', token=token) }}" id="linha">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="acao" value="{{ row_form }}">
+  <h2>Decidir uma linha do livro</h2>
+  <p class="hint">Escolha o tipo de uma linha ou exclua-a, mesmo sem questão aberta. A decisão substitui o tipo do livro.</p>
+  <div class="form-grid">
+    <label>Folha
+      <select name="folha">
+        {%- for sheet in sheets %}
+        <option value="{{ sheet }}"{% if mine and submitted.get("folha") == sheet %} selected{% endif %}>{{ sheet }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <label>Linha no Excel
+      <input name="linha" value="{{ submitted.get('linha', '') if mine else '' }}" inputmode="numeric" autocomplete="off" required{{ error_attrs("linha", "linha", errs) }}>
+      {{ error_text("linha", "linha", errs) }}
+    </label>
+    <label>Decisão
+      <select name="escolha" data-choice required{{ error_attrs("linha", "escolha", errs) }}>
+        {%- for option in row_choices %}
+        <option value="{{ option }}"{% if mine and submitted.get("escolha") == option %} selected{% endif %}>{{ choice_label(option) }}</option>
+        {%- endfor %}
+      </select>
+      {{ error_text("linha", "escolha", errs) }}
+    </label>
+    <label data-choices="exclude">Motivo, obrigatório para excluir
+      <input name="motivo" value="{{ submitted.get('motivo', '') if mine else '' }}" autocomplete="off"{{ error_attrs("linha", "motivo", errs) }}>
+      {{ error_text("linha", "motivo", errs) }}
+    </label>
+  </div>
+  <div class="actions">
+    <button type="submit">Guardar decisão da linha</button>
+  </div>
+</form>
+
+<form class="panel pad" method="post" action="{{ url_for('data.migration_confirm', token=token) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Confirmar</h2>
+  <p class="hint">A migração grava todos os movimentos, saldos iniciais e correções de uma só vez. Só fica disponível quando todas as questões estão resolvidas e a base de dados está vazia.</p>
+  <div class="actions">
+    <button type="submit" class="primary" name="acao" value="confirmar"{% if not can_confirm %} disabled{% endif %}>Confirmar migração</button>
+    <a href="{{ url_for('data.migration_start') }}">Carregar outro ficheiro</a>
+  </div>
+</form>
+{% endblock %}

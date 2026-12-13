@@ -37,7 +37,7 @@ def parse_type(text: str) -> MovementType | None:
     return MovementType(text) if text in _TYPE_VALUES else None
 
 
-def _date(text: str) -> tuple[date | None, str | None]:
+def parse_date_text(text: str) -> tuple[date | None, str | None]:
     text = text.strip()
     if not text:
         return None, "Indique a data (dd/mm/aaaa)"
@@ -50,7 +50,7 @@ def _date(text: str) -> tuple[date | None, str | None]:
         return None, "Data inválida: use dd/mm/aaaa, por exemplo 15/06/2026"
 
 
-def _cents(text: str) -> tuple[int | None, str | None]:
+def parse_cents_text(text: str) -> tuple[int | None, str | None]:
     if not text.strip():
         return None, "Indique o valor, por exemplo -12,50"
     try:
@@ -71,7 +71,7 @@ def parse_movement_input(
 ) -> tuple[MovementDraft | None, dict[str, str]]:
     errors: dict[str, str] = {}
 
-    when, error = _date(raw.get("date", ""))
+    when, error = parse_date_text(raw.get("date", ""))
     if error:
         errors["date"] = error
 
@@ -79,7 +79,7 @@ def parse_movement_input(
     if not description:
         errors["description"] = "Indique a descrição"
 
-    cents, error = _cents(raw.get("amount", ""))
+    cents, error = parse_cents_text(raw.get("amount", ""))
     if error:
         errors["amount"] = error
 

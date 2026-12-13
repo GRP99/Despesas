@@ -4,6 +4,7 @@ import pytest
 
 EMPTY_DB_PAGES = [
     "/dados",
+    "/dados/migracao",
     "/ano/2026/movimentos",
     "/ano/2026/resumo",
     "/geral",

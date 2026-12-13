@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Migração concluída | Despesas{% endblock %}
+{% block content %}
+<h1>Migração concluída</h1>
+<div class="rule" role="status">O livro <code>{{ file_name }}</code> foi migrado. O ficheiro carregado foi apagado desta aplicação.</div>
+
+<div class="panel pad">
+  <h2>Resultado</h2>
+  <ul>
+    <li>{{ result.movements }} {{ "movimento" if result.movements == 1 else "movimentos" }}</li>
+    <li>{{ result.adjustments }} {{ "ajuste" if result.adjustments == 1 else "ajustes" }} de saldo</li>
+    <li>{{ result.excluded }} {{ "linha excluída" if result.excluded == 1 else "linhas excluídas" }}</li>
+  </ul>
+  <p>Anos: {{ result.years | join(", ") }}</p>
+  {%- if without_sheet %}
+  <p>Os anos sem folha Categorias receberam a configuração de categorias de {{ template_year }}. Anos sem folha Categorias: {{ without_sheet | join(", ") }}.</p>
+  {%- endif %}
+  <div class="actions">
+    {%- if result.years %}
+    <a class="button primary" href="/ano/{{ result.years[-1] }}">Abrir {{ result.years[-1] }}</a>
+    {%- endif %}
+    <a class="button" href="{{ url_for('data.index') }}">Dados e cópias</a>
+  </div>
+</div>
+{% endblock %}

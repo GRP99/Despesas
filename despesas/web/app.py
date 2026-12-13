@@ -8,7 +8,8 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from flask import Flask, g, redirect, request, session
+from flask import Flask, g, redirect, render_template, request, session
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.routing import BaseConverter, ValidationError
 
 from despesas.config import AppConfig
@@ -25,6 +26,7 @@ TABS = (
 )
 TAB_NAMES = frozenset(name for name, _ in TABS)
 DEFAULT_TAB = "resumo"
+UPLOAD_DIR = "tmp"
 
 
 class YearConverter(BaseConverter):
@@ -60,13 +62,27 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
     )
     app.url_map.converters["year"] = YearConverter
 
-    services = build_services(Database.open(config.db_path), clock)
+    data_dir = Path(config.data_dir)
+    services = build_services(
+        Database.open(config.db_path), clock, staging_dir=data_dir / UPLOAD_DIR
+    )
+    services.staging.purge_expired()
     app.extensions["services"] = services
     app.extensions["clock"] = clock
-    app.extensions["data_dir"] = Path(config.data_dir)
+    app.extensions["data_dir"] = data_dir
     weakref.finalize(app, services.db.close)
 
     init_security(app, config.port)
+
+    @app.errorhandler(RequestEntityTooLarge)
+    def too_large(error: RequestEntityTooLarge):
+        megabytes = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+        return render_template(
+            "error.html",
+            title="Ficheiro demasiado grande",
+            message=f"O ficheiro é demasiado grande. Limite: {megabytes} MB.",
+        ), 413
+
     app.add_template_filter(format_eur, "eur")
     app.add_template_filter(format_pt_date, "pt_date")
 
