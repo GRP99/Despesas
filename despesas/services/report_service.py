@@ -43,9 +43,10 @@ class ReportService:
 
     def general(self) -> GeneralReport:
         timeline = self._timeline()
-        if not timeline.years:
+        adjustment_years = {_report_year(item) for item in self._adjustments.list()}
+        if not timeline.years and not adjustment_years:
             return GeneralReport(())
-        known = self._years.selectable(self._clock())
+        known = set(self._years.selectable(self._clock())) | adjustment_years
         return build_general_report(timeline, range(min(known), max(known) + 1))
 
     def adjustments_for(self, year: int) -> list[StoredAdjustment]:
@@ -61,3 +62,11 @@ class ReportService:
         return build_category_report(
             year, self._categories.layout(year), self._movements.ledger_entries()
         )
+
+
+def _report_year(adjustment: StoredAdjustment) -> int:
+    """An opening dated 31 December opens the following year."""
+    when = adjustment.date
+    if adjustment.kind == "opening" and (when.month, when.day) == (12, 31):
+        return when.year + 1
+    return when.year

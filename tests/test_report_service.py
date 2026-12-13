@@ -37,10 +37,27 @@ def test_general_includes_registered_empty_later_year(services):
     assert [c.year for c in services.reports.general().columns] == [2027, 2026, 2025]
 
 
-def test_general_is_empty_without_movements_even_with_registered_years(services):
+def test_general_is_empty_without_movements_or_adjustments_even_with_registered_years(services):
     services.years.ensure(2024)
-    _adjust(services, "2025-12-31", 5000, "opening")
     assert services.reports.general().columns == ()
+
+
+def test_general_with_only_an_opening_shows_the_following_year(services):
+    _adjust(services, "2025-12-31", 5000, "opening", Account.FE)
+    _adjust(services, "2025-12-31", 3000, "opening", Account.PI)
+    columns = services.reports.general().columns
+    assert [c.year for c in columns] == [2026]
+    assert columns[0].products[Account.FE] == 5000 and columns[0].products[Account.PI] == 3000
+    assert (columns[0].income, columns[0].expenses, columns[0].invested) == (0, 0, 0)
+
+
+def test_general_span_includes_adjustment_years(services):
+    services.years.ensure(2024)
+    _adjust(services, "2022-05-10", 700, "correction", Account.DP)
+    _adjust(services, "2026-12-31", 900, "opening", Account.CRT)
+    columns = services.reports.general().columns
+    assert [c.year for c in columns] == [2027, 2026, 2025, 2024, 2023, 2022]
+    assert columns[0].products[Account.CRT] == 900 and columns[1].products[Account.CRT] == 900
 
 
 def test_adjustments_for_year_lists_opening_and_corrections(services):
