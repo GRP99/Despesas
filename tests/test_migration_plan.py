@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from types import MappingProxyType
@@ -10,6 +11,7 @@ from despesas.domain.movement_types import Account, MovementType
 from despesas.migration.plan import (
     AcceptedDifference,
     ExcludedRow,
+    IdentityDecision,
     IssueKind,
     Resolution,
     SheetSummary,
@@ -128,6 +130,7 @@ def test_clean_workbook_has_no_issues_and_can_commit(clean_snapshot):
     r = evaluate_migration(clean_snapshot, confirm_openings(clean_snapshot))
     assert not r.unresolved and r.can_commit
     assert [i.kind for i in r.issues] == [IssueKind.OPENING]  # resolved, still listed
+    assert issue(r, "opening:bank") not in r.unresolved
     assert [p.category_name for p in r.planned] == ["Supermercado", "Água", "Salário"]
     assert [p.draft.cents for p in r.planned] == [-1250, -2000, 90000]
     assert r.openings == (OpeningCandidate(Account.BANK, 100000, "2025!D11"),)
@@ -142,7 +145,13 @@ def test_legacy_codes_apply_silently_and_keep_original():
     r = evaluate_migration(snap([src(3, amount="900", kind="vbc"), src(4, kind="RDP")]), [])
     assert not r.issues
     assert (planned(r, 3).draft.type, planned(r, 3).legacy_type) == (MovementType.RBC, "vbc")
-    assert (planned(r, 4).draft.type, planned(r, 4).legacy_type) == (MovementType.DP, "rdp")
+    assert (planned(r, 4).draft.type, planned(r, 4).legacy_type) == (MovementType.DP, "RDP")
+
+
+def test_legacy_type_keeps_the_label_as_written():
+    r = evaluate_migration(snap([src(3, kind=" Tele ")]), [Resolution("type:tele", "dbc")])
+    assert (planned(r, 3).draft.type, planned(r, 3).legacy_type) == (MovementType.DBC, "Tele")
+    assert planned(evaluate_migration(snap([src(4, kind="DBC")]), []), 4).legacy_type is None
 
 
 def test_if_type_is_proposed_not_applied():
@@ -361,6 +370,65 @@ def test_category_spelling_variant_between_years_needs_identity_decision():
     assert not evaluate_migration(snapshot, [Resolution(found.key, "same:Luz")]).can_commit
 
 
+def test_identities_link_every_name_after_the_first_categorias_year():
+    sheets = [
+        CategorySheet(
+            2025,
+            (SourceCategory("Casa", "expenses", "Agua"), SourceCategory("Casa", "expenses", "Luz")),
+        ),
+        CategorySheet(
+            2026,
+            (
+                SourceCategory("casa", "expenses", "Água"),
+                SourceCategory("casa", "expenses", "LUZ"),
+                SourceCategory("Lazer", "expenses", "Internet"),
+            ),
+        ),
+    ]
+    snapshot = snap(sheets=sheets)
+    linked = [
+        IdentityDecision(2026, "group", "casa", "Casa"),
+        IdentityDecision(2026, "group", "Lazer", None),
+        IdentityDecision(2026, "category", "Água", "Agua"),
+        IdentityDecision(2026, "category", "LUZ", "Luz"),
+        IdentityDecision(2026, "category", "Internet", None),
+    ]
+    undecided = evaluate_migration(snapshot, [])
+    assert undecided.identities == tuple(i for i in linked if i.name != "Água")
+    same = [Resolution("identity:2026:category:água", "same:Agua")]
+    assert evaluate_migration(snapshot, same).identities == tuple(linked)
+    new = evaluate_migration(snapshot, [Resolution("identity:2026:category:água", "new")])
+    assert IdentityDecision(2026, "category", "Água", None) in new.identities
+    assert evaluate_migration(snap(sheets=sheets[:1]), []).identities == ()
+
+
+def test_two_names_cannot_take_the_same_earlier_identity():
+    sheets = [sheet(2025, "Agua"), sheet(2026, "Água", "Aguas")]
+    snapshot = snap(sheets=sheets)
+    both = [
+        Resolution("identity:2026:category:água", "same:Agua"),
+        Resolution("identity:2026:category:aguas", "same:Agua"),
+    ]
+    r = evaluate_migration(snapshot, both)
+    assert keys(r, unresolved=True) == {
+        "identity:2026:category:água",
+        "identity:2026:category:aguas",
+    }
+    assert "Agua" in issue(r, "identity:2026:category:água").message_pt
+    assert "já está ligado" in issue(r, "identity:2026:category:aguas").message_pt
+    assert [i.name for i in r.identities if i.kind == "category"] == []
+    r = evaluate_migration(snapshot, [both[0], Resolution("identity:2026:category:aguas", "new")])
+    assert r.can_commit
+    assert [(i.name, i.same_as) for i in r.identities if i.kind == "category"] == [
+        ("Água", "Agua"),
+        ("Aguas", None),
+    ]
+    exact = snap(sheets=[sheet(2025, "Agua"), sheet(2026, "Agua", "Água")])
+    r = evaluate_migration(exact, [Resolution("identity:2026:category:água", "same:Agua")])
+    assert keys(r, unresolved=True) == {"identity:2026:category:água"}
+    assert [(i.name, i.same_as) for i in r.identities if i.kind == "category"] == [("Agua", "Agua")]
+
+
 def test_group_spelling_variant_between_years_needs_identity_decision():
     sheets = [sheet(2025, "Luz", group="Saude"), sheet(2026, "Luz", group="Saúde")]
     r = evaluate_migration(snap(sheets=sheets), [])
@@ -518,6 +586,47 @@ def test_balance_correction_resolution_clears_the_discrepancy(snapshot_with_expe
         ),
     )
     assert not r.unresolved and r.can_commit and not r.accepted
+    assert issue(r, fix.issue_key) not in r.unresolved  # resolved, still listed
+
+
+def test_edited_balance_correction_keeps_the_residual_visible(snapshot_with_expected):
+    key = "diff:2025-02:accumulated_bank"
+    partial = Resolution(key, "balance_correction", reason="Juros", cents=10000)
+    r = evaluate_migration(snapshot_with_expected, [partial])
+    assert keys(r, unresolved=True) == {f"{key}:resto"}
+    rest = issue(r, f"{key}:resto")
+    assert rest.kind is IssueKind.DISCREPANCY
+    assert rest.options == ("balance_correction", "accept_difference")
+    assert "50,00 €" in rest.message_pt and not r.can_commit
+    assert [c.cents for c in r.corrections] == [10000]
+    accept = Resolution(f"{key}:resto", "accept_difference", reason="Excel")
+    r = evaluate_migration(snapshot_with_expected, [partial, accept])
+    assert r.can_commit and not r.unresolved
+    assert r.accepted == (AcceptedDifference(annual("accumulated_bank", 2), 5000, "Excel"),)
+    second = Resolution(f"{key}:resto", "balance_correction", reason="Comissão")
+    r = evaluate_migration(snapshot_with_expected, [partial, second])
+    assert r.can_commit and not r.accepted
+    assert r.corrections == (
+        NewAdjustment(date(2025, 2, 28), Account.BANK, 10000, "correction", "Juros", key),
+        NewAdjustment(
+            date(2025, 2, 28), Account.BANK, 5000, "correction", "Comissão", f"{key}:resto"
+        ),
+    )
+    short = Resolution(f"{key}:resto", "balance_correction", reason="Comissão", cents=2000)
+    r = evaluate_migration(snapshot_with_expected, [partial, short])
+    assert keys(r, unresolved=True) == {f"{key}:resto"}
+
+
+def test_balance_correction_date_must_fall_in_its_month(snapshot_with_expected):
+    key = "diff:2025-02:accumulated_bank"
+    inside = Resolution(key, "balance_correction", reason="Juros", effective_date=date(2025, 2, 10))
+    r = evaluate_migration(snapshot_with_expected, [inside])
+    assert r.can_commit and [c.date for c in r.corrections] == [date(2025, 2, 10)]
+    for day in (date(2025, 3, 5), date(2025, 1, 31)):
+        outside = replace(inside, effective_date=day)
+        r = evaluate_migration(snapshot_with_expected, [outside])
+        assert keys(r, unresolved=True) == {key} and not r.corrections
+        assert "A data da correção tem de estar em 02/2025." in issue(r, key).message_pt
 
 
 def test_accepted_difference_is_listed_and_clears_later_months(snapshot_with_expected):

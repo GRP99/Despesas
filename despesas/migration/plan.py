@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from itertools import pairwise
+from typing import Literal
 
 from despesas.domain.money import DateError, check_year, format_eur, format_pt_date, to_cents
 from despesas.domain.movement_types import Account, Adjustment, LedgerEntry, MovementType
@@ -88,8 +89,18 @@ class ExcludedRow:
 @dataclass(frozen=True)
 class AcceptedDifference:
     key: ValueKey
-    cents: int  # expected minus actual, accepted at that cell
+    # Flow rows: expected minus actual at that cell. Balance rows: the increment accepted at
+    # that month. Consumers add balance increments up for the later months.
+    cents: int
     reason: str
+
+
+@dataclass(frozen=True)
+class IdentityDecision:
+    year: int
+    kind: Literal["category", "group"]
+    name: str
+    same_as: str | None  # the earlier year's name it links to, None for a new identity
 
 
 @dataclass(frozen=True)
@@ -109,7 +120,8 @@ class MigrationReview:
     openings: tuple[OpeningCandidate, ...]  # confirmed, one per account
     corrections: tuple[NewAdjustment, ...]
     accepted: tuple[AcceptedDifference, ...]
-    unresolved: tuple[Issue, ...]
+    identities: tuple[IdentityDecision, ...]  # every Categorias name after the first year
+    unresolved: tuple[Issue, ...]  # the blocking subset of issues
     can_commit: bool
 
 
@@ -155,6 +167,7 @@ _BALANCE_ROWS: Mapping[str, Account] = {
     "pi": Account.PI,
 }
 _MONTHLY_BALANCES = frozenset({"accumulated_bank", "accumulated_cr"})
+_BALANCE_CHOICES = ("balance_correction", "accept_difference")
 
 
 def evaluate_migration(
@@ -165,7 +178,7 @@ def evaluate_migration(
     corrections = _manual_adjustments(snapshot.manual_adjustments, review)
     _category_problems(snapshot.category_problems, review)
     categories = _Categories(snapshot.category_sheets)
-    _identities(snapshot.category_sheets, review)
+    identities = _identities(snapshot.category_sheets, review)
     planned, excluded = _plan_rows(snapshot.rows, categories, review)
     accepted: list[AcceptedDifference] = []
     if not review.open:
@@ -185,6 +198,7 @@ def evaluate_migration(
         openings=tuple(openings),
         corrections=tuple(corrections),
         accepted=tuple(accepted),
+        identities=identities,
         unresolved=unresolved,
         can_commit=not unresolved,
     )
@@ -357,35 +371,65 @@ def _category_problems(problems: Sequence[str], review: _Issues) -> None:
         )
 
 
-def _identities(sheets: Sequence[CategorySheet], review: _Issues) -> None:
+def _identities(sheets: Sequence[CategorySheet], review: _Issues) -> tuple[IdentityDecision, ...]:
     """Exact name_key matches keep the identity, close matches need a decision."""
+    decisions: list[IdentityDecision] = []
     ordered = sorted(sheets, key=lambda item: item.year)
     for previous, current in pairwise(ordered):
-        for kind, label in (("group", "O grupo"), ("category", "A categoria")):
-            similar_word = "parecido" if kind == "group" else "parecida"
-            before = _names(previous, kind)
-            for key, name in _names(current, kind).items():
-                if key in before:
-                    continue
-                matches = _close_matches(name, before.values(), _IDENTITY_CUTOFF)
-                if not matches:
-                    continue
-                similar = ", ".join(f'"{match}"' for match in matches)
-                review.decide(
-                    Issue(
-                        key=f"identity:{current.year}:{kind}:{key}",
-                        kind=IssueKind.CATEGORY_IDENTITY,
-                        sheet=f"{current.year}_Categorias",
-                        row=None,
-                        message_pt=(
-                            f'{label} "{name}" de {current.year} é {similar_word} com'
-                            f" {similar} de {previous.year}."
-                            " Indique se é a mesma ou uma nova."
-                        ),
-                        options=(*(f"same:{m}" for m in matches), "new"),
-                        suggestions=matches,
-                    )
-                )
+        for kind in ("group", "category"):
+            decisions += _year_identities(previous, current, kind, review)
+    return tuple(decisions)
+
+
+def _year_identities(
+    previous: CategorySheet,
+    current: CategorySheet,
+    kind: Literal["category", "group"],
+    review: _Issues,
+) -> list[IdentityDecision]:
+    """One earlier name links to at most one name: clashing `same:` decisions stay open."""
+    label, similar_word = (
+        ("O grupo", "parecido") if kind == "group" else ("A categoria", "parecida")
+    )
+    before = _names(previous, kind)
+    links: dict[str, str | None] = {}  # name -> earlier name, None for new
+    asked: dict[str, tuple[Issue, Resolution | None]] = {}
+    for key, name in _names(current, kind).items():
+        if key in before:
+            links[name] = before[key]
+            continue
+        matches = _close_matches(name, before.values(), _IDENTITY_CUTOFF)
+        if not matches:
+            links[name] = None
+            continue
+        similar = ", ".join(f'"{match}"' for match in matches)
+        issue = Issue(
+            key=f"identity:{current.year}:{kind}:{key}",
+            kind=IssueKind.CATEGORY_IDENTITY,
+            sheet=f"{current.year}_Categorias",
+            row=None,
+            message_pt=(
+                f'{label} "{name}" de {current.year} é {similar_word} com'
+                f" {similar} de {previous.year}."
+                " Indique se é a mesma ou uma nova."
+            ),
+            options=(*(f"same:{m}" for m in matches), "new"),
+            suggestions=matches,
+        )
+        found = review.check(issue)
+        asked[name] = (issue, found)
+        if found is not None:
+            links[name] = None if found.choice == "new" else found.choice.removeprefix("same:")
+    taken = [earlier for earlier in links.values() if earlier is not None]
+    for name, (issue, found) in asked.items():
+        earlier = links.get(name)
+        if earlier is not None and taken.count(earlier) > 1:
+            note = f' Outro nome de {current.year} já está ligado a "{earlier}".'
+            issue, found = replace(issue, message_pt=issue.message_pt + note), None
+            del links[name]
+        review.record(issue, found)
+    names = _names(current, kind).values()
+    return [IdentityDecision(current.year, kind, n, links[n]) for n in names if n in links]
 
 
 def _names(sheet: CategorySheet, kind: str) -> dict[str, str]:
@@ -519,7 +563,7 @@ def _plan_row(
     draft = None
     if day is not None and kind is not None and cents is not None:
         draft = MovementDraft(day, row.description, cents, kind)
-    legacy = code if code is not None and code not in TYPE_CODES else None
+    legacy = row.raw_type.strip() if code is not None and code not in TYPE_CODES else None
     return PlannedMovement(row, draft, legacy, category)
 
 
@@ -787,45 +831,97 @@ def _balance_discrepancies(
     account: Account,
     review: _Issues,
 ) -> tuple[list[NewAdjustment], list[AcceptedDifference]]:
-    """Only the first month where expected minus actual, net of accepted differences, changes."""
+    """Each month where expected minus actual, net of accepted differences, becomes non-zero.
+
+    Every resolution closes the month's gap, so later months are compared from zero again.
+    A correction smaller or larger than the gap leaves a `:resto` issue on the same cell.
+    """
     months = range(1, 13) if row_key in _MONTHLY_BALANCES else (12,)
     label = _ACCOUNT_PT[account]
     if row_key in _MONTHLY_BALANCES:
         label = f"Acumulado {label}"
     corrections: list[NewAdjustment] = []
     accepted: list[AcceptedDifference] = []
-    gap = 0
+
+    def gap(key: ValueKey, expected: int) -> tuple[int, int]:
+        actual = _closing(timeline, account, _month_end(key.year, key.month or 12), corrections)
+        return actual, expected - actual - sum(item.cents for item in accepted)
+
     for year in years:
         for month in months:
             key = ValueKey("annual", year, row_key, month)
             expected = values.get(key)
             if expected is None:
                 continue
-            end = _month_end(year, month)
-            actual = _closing(timeline, account, end, corrections)
-            net = expected - actual - sum(item.cents for item in accepted)
-            if net == gap:
+            actual, delta = gap(key, expected)
+            if delta == 0:
                 continue
-            delta = net - gap
-            issue = _discrepancy(
-                key, label, expected, actual, delta, ("balance_correction", "accept_difference")
-            )
-            found = review.decide(
-                issue, lambda r: r.effective_date is None or _valid_date(r.effective_date)
-            )
-            if found is None:
+            issue = _discrepancy(key, label, expected, actual, delta, _BALANCE_CHOICES)
+            if not _resolve_balance(issue, key, account, delta, review, corrections, accepted):
                 return corrections, accepted
-            if found.choice == "accept_difference":
-                accepted.append(AcceptedDifference(key, delta, _reason(found)))
-            else:
-                cents = delta if found.cents is None else found.cents
-                day = found.effective_date or end
-                corrections.append(
-                    NewAdjustment(day, account, cents, "correction", _reason(found), issue.key)
-                )
-            actual = _closing(timeline, account, end, corrections)
-            gap = expected - actual - sum(item.cents for item in accepted)
+            actual, rest = gap(key, expected)
+            if rest == 0:
+                continue
+            issue = _discrepancy(
+                key, label, expected, actual, rest, _BALANCE_CHOICES, suffix=":resto"
+            )
+            issue = replace(
+                issue,
+                message_pt=f"{issue.message_pt} Ainda falta resolver esta diferença depois"
+                f" da correção de {format_eur(delta - rest)}.",
+            )
+            resolved = _resolve_balance(
+                issue, key, account, rest, review, corrections, accepted, exact=True
+            )
+            if not resolved:
+                return corrections, accepted
     return corrections, accepted
+
+
+def _resolve_balance(
+    issue: Issue,
+    key: ValueKey,
+    account: Account,
+    delta: int,
+    review: _Issues,
+    corrections: list[NewAdjustment],
+    accepted: list[AcceptedDifference],
+    *,
+    exact: bool = False,
+) -> bool:
+    """A correction is dated inside the cell's month. With `exact` it must close the gap."""
+    month = key.month or 12
+
+    def in_month(day: date | None) -> bool:
+        return day is None or (_valid_date(day) and (day.year, day.month) == (key.year, month))
+
+    def accept(found: Resolution) -> bool:
+        if found.choice != "balance_correction":
+            return True
+        return in_month(found.effective_date) and (
+            not exact or found.cents is None or found.cents == delta
+        )
+
+    given = review.resolutions.get(issue.key)
+    if given is not None and given.choice == "balance_correction":
+        if not in_month(given.effective_date):
+            note = f" A data da correção tem de estar em {month:02d}/{key.year}."
+            issue = replace(issue, message_pt=issue.message_pt + note)
+        elif exact and given.cents not in (None, delta):
+            note = f" A correção tem de ser de {format_eur(delta)}."
+            issue = replace(issue, message_pt=issue.message_pt + note)
+    found = review.decide(issue, accept)
+    if found is None:
+        return False
+    if found.choice == "accept_difference":
+        accepted.append(AcceptedDifference(key, delta, _reason(found)))
+    else:
+        cents = delta if found.cents is None else found.cents
+        day = found.effective_date or _month_end(key.year, month)
+        corrections.append(
+            NewAdjustment(day, account, cents, "correction", _reason(found), issue.key)
+        )
+    return True
 
 
 def _closing(
@@ -837,11 +933,17 @@ def _closing(
 
 
 def _discrepancy(
-    key: ValueKey, label: str, expected: int, actual: int, delta: int, options: tuple[str, ...]
+    key: ValueKey,
+    label: str,
+    expected: int,
+    actual: int,
+    delta: int,
+    options: tuple[str, ...],
+    suffix: str = "",
 ) -> Issue:
     month = key.month or 12
     return Issue(
-        key=f"diff:{key.year}-{month:02d}:{key.row}",
+        key=f"diff:{key.year}-{month:02d}:{key.row}{suffix}",
         kind=IssueKind.DISCREPANCY,
         sheet=str(key.year),
         row=None,
