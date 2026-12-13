@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from despesas.domain.money import (
@@ -19,9 +19,12 @@ from despesas.domain.money import (
     to_cents,
 )
 from despesas.domain.movement_types import MovementType
-from despesas.importing.readers import Cell, ImportFileError, RawTable
+from despesas.importing.readers import Cell, ImportFileError, RawTable, cell_text
 
 PT_DATE_FORMAT = "%d/%m/%Y"
+MAX_ABS_CENTS = 100_000_000_000 - 1
+"""Same limit as the movement form: below 1.000.000.000,00 €."""
+OUT_OF_RANGE = "Valor fora do intervalo permitido."
 
 
 @dataclass(frozen=True)
@@ -104,27 +107,22 @@ def _row(
     issues: list[str] = []
     parsed_date = _attempt(issues, lambda: _date(cell("date"), mapping.date_format))
     if columns["amount"] is not None:
-        raw_amount = _text(cell("amount"))
+        raw_amount = cell_text(cell("amount"))
         value = _attempt(issues, lambda: _signed(cell("amount"), mapping.decimal_separator))
     else:
-        raw_amount = f"{_text(cell('debit'))}|{_text(cell('credit'))}"
+        raw_amount = f"{cell_text(cell('debit'))}|{cell_text(cell('credit'))}"
         value = _attempt(
             issues, lambda: _split(cell("debit"), cell("credit"), mapping.decimal_separator)
         )
     cents, rounded = None, False
     if value is not None:
-        converted = to_cents(value)
-        cents, rounded = converted.cents, converted.rounded
-        if rounded:
-            issues.append(
-                f"Valor com mais de 2 casas decimais, arredondado para {format_eur(cents)}."
-            )
+        cents, rounded = _cents(value, issues)
     return PreviewRow(
         index=index,
         source_row=_source_row(table, index, mapping.header_row),
         raw_amount=raw_amount,
         date=parsed_date,
-        description=_text(cell("description")),
+        description=cell_text(cell("description")),
         cents=cents,
         type=None if cents is None else suggest_type(mapping.account, cents),
         category_id=None,
@@ -134,6 +132,21 @@ def _row(
         duplicate_of=None,
         duplicate_decision=None,
     )
+
+
+def _cents(value: Decimal, issues: list[str]) -> tuple[int | None, bool]:
+    try:
+        converted = to_cents(value)
+    except (InvalidOperation, ValueError):  # too many digits, NaN or infinity
+        converted = None
+    if converted is None or abs(converted.cents) > MAX_ABS_CENTS:
+        issues.append(OUT_OF_RANGE)
+        return None, False
+    if converted.rounded:
+        issues.append(
+            f"Valor com mais de 2 casas decimais, arredondado para {format_eur(converted.cents)}."
+        )
+    return converted.cents, converted.rounded
 
 
 def _source_row(table: RawTable, index: int, header_row: int) -> int:
@@ -146,10 +159,6 @@ def _attempt[T](issues: list[str], parse: Callable[[], T]) -> T | None:
     except _Issue as exc:
         issues.append(str(exc))
         return None
-
-
-def _text(cell: Cell) -> str:
-    return cell.isoformat() if isinstance(cell, date) else str(cell)
 
 
 def _date(cell: Cell, date_format: str) -> date:
@@ -166,7 +175,7 @@ def _date(cell: Cell, date_format: str) -> date:
     except DateError as exc:
         message = str(exc)
         if not message.startswith("Data"):
-            message = f"Data {_text(cell)}: {message}"
+            message = f"Data {cell_text(cell)}: {message}"
         raise _Issue(message) from exc
 
 

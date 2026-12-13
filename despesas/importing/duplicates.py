@@ -14,7 +14,8 @@ DuplicateKey = tuple[date, str, int, MovementType]
 
 
 def duplicate_key(when: date, description: str, cents: int, kind: MovementType) -> DuplicateKey:
-    return when, fold(description), cents, MovementType(kind)
+    """Descriptions compare folded, with whitespace runs (line breaks too) as one space."""
+    return when, " ".join(fold(description).split()), cents, MovementType(kind)
 
 
 def mark_duplicates(rows: list[PreviewRow], existing: Iterable[StoredMovement]) -> None:

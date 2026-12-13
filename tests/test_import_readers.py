@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import re
+import zipfile
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import openpyxl
 import pytest
+from openpyxl.chart import BarChart, Reference
+from openpyxl.styles import Font
 
 from despesas.importing.readers import (
     ImportFileError,
@@ -156,3 +161,95 @@ def test_xlsx_cells_keep_number_and_date_types(tmp_path):
     assert other.rows == (("X", "1,00"),)
     with pytest.raises(ImportFileError, match="Inexistente"):
         read_table(book, "xlsx", sheet="Inexistente")
+
+
+def rewrite_member(path: Path, member: str, edit: Callable[[str], str]) -> Path:
+    with zipfile.ZipFile(path) as source:
+        contents = {info: source.read(info) for info in source.infolist()}
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as target:
+        for info, data in contents.items():
+            if info.filename == member:
+                data = edit(data.decode()).encode()
+            target.writestr(info, data)
+    return path
+
+
+def set_dimension(path: Path, ref: str) -> Path:
+    def edit(xml: str) -> str:
+        edited = re.sub(r'<dimension ref="[^"]*"\s*/>', f'<dimension ref="{ref}"/>', xml)
+        assert edited != xml
+        return edited
+
+    return rewrite_member(path, "xl/worksheets/sheet1.xml", edit)
+
+
+MOVEMENTS = [["Data", "Valor"], ["05/01/2026", "1,00"], ["06/01/2026", "2,00"]]
+
+
+def test_stale_dimension_does_not_drop_rows(tmp_path):
+    book = set_dimension(write_xlsx(tmp_path, {"Folha": MOVEMENTS}), "A1")
+    t = read_table(book, "xlsx")
+    assert t.rows == (("05/01/2026", "1,00"), ("06/01/2026", "2,00"))
+
+
+def test_huge_dimension_does_not_pad_rows_or_columns(tmp_path):
+    book = set_dimension(write_xlsx(tmp_path, {"Folha": MOVEMENTS}), "A1:XFD1048576")
+    t = read_table(book, "xlsx", limits=UploadLimits(max_rows=5))
+    assert t.headers == ("Data", "Valor")
+    assert t.rows == (("05/01/2026", "1,00"), ("06/01/2026", "2,00"))
+
+
+def test_blank_rows_count_towards_the_scan_limit(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Data", "Valor"])
+    ws.cell(row=2, column=1, value="05/01/2026")
+    ws.cell(row=1_010, column=1, value="06/01/2026")
+    path = tmp_path / "vazias.xlsx"
+    wb.save(path)
+    assert len(read_table(path, "xlsx", limits=UploadLimits(max_rows=10)).rows) == 2
+    with pytest.raises(ImportFileError, match="linhas vazias"):
+        read_table(path, "xlsx", limits=UploadLimits(max_rows=5))
+
+
+def test_trailing_empty_columns_are_trimmed_and_wide_rows_refused(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Data", "Valor"])
+    ws.append(["05/01/2026", "1,00"])
+    ws.cell(row=2, column=16_384).font = Font(bold=True)  # styled, empty cell in column XFD
+    path = tmp_path / "larga.xlsx"
+    wb.save(path)
+    t = read_table(path, "xlsx")
+    assert t.headers == ("Data", "Valor")
+    assert t.rows == (("05/01/2026", "1,00"),)
+    ws.cell(row=2, column=201, value="x")
+    wb.save(path)
+    with pytest.raises(ImportFileError, match="mais de 200 colunas"):
+        read_table(path, "xlsx")
+
+
+def test_malformed_sheet_xml_is_refused(tmp_path):
+    book = rewrite_member(
+        write_xlsx(tmp_path, {"Folha": MOVEMENTS}),
+        "xl/worksheets/sheet1.xml",
+        lambda xml: xml.replace("</sheetData>", "<row><c r=", 1),
+    )
+    with pytest.raises(ImportFileError, match="danificada"):
+        read_table(book, "xlsx")
+
+
+def test_chartsheet_is_not_offered_or_read(tmp_path):
+    wb = openpyxl.Workbook()
+    wb.active.title = "Dados"
+    for row in MOVEMENTS:
+        wb.active.append(row)
+    chart = BarChart()
+    chart.add_data(Reference(wb.active, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+    wb.create_chartsheet("Gráfico").add_chart(chart)
+    path = tmp_path / "grafico.xlsx"
+    wb.save(path)
+    t = read_table(path, "xlsx")
+    assert t.sheets == ("Dados",) and len(t.rows) == 2
+    with pytest.raises(ImportFileError, match="não é uma folha de cálculo"):
+        read_table(path, "xlsx", sheet="Gráfico")

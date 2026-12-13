@@ -171,3 +171,39 @@ def test_duplicate_against_existing_and_within_batch_needs_decision():
     mark_duplicates(rows, existing)
     assert [r.duplicate_of for r in rows] == [42, None, -2, None, None, None]
     assert all(r.duplicate_decision is None for r in rows)
+
+
+def test_amounts_out_of_range_are_row_issues():
+    split = replace(SIGNED, amount_column=None, debit_column="Débito", credit_column="Crédito")
+    rows = build_preview(
+        table(
+            ("05/01/2026", "Enorme", "1" * 30),
+            ("05/01/2026", "Excel", Decimal("2e12")),
+            ("05/01/2026", "Limite", "-1.000.000.000,00"),
+            ("05/01/2026", "Máximo", "-999.999.999,99"),
+            ("05/01/2026", "Não número", Decimal("NaN")),
+        ),
+        SIGNED,
+    )
+    assert [r.issues for r in rows[:3]] == [["Valor fora do intervalo permitido."]] * 3
+    assert all(r.cents is None and r.type is None and not r.selected for r in rows[:3])
+    assert rows[0].raw_amount == "1" * 30
+    assert rows[3].cents == -99_999_999_999 and rows[3].selected
+    assert rows[4].issues == ["Valor fora do intervalo permitido."]
+    huge = build_preview(
+        table(
+            ("05/01/2026", "Split", "", "9" * 30),
+            headers=("Data", "Descrição", "Débito", "Crédito"),
+        ),
+        split,
+    )[0]
+    assert huge.issues == ["Valor fora do intervalo permitido."] and not huge.selected
+
+
+def test_duplicate_key_collapses_whitespace():
+    existing = [
+        StoredMovement(date(2026, 1, 5), "Pingo Doce Loja 4", -1250, MovementType.DBC, id=7)
+    ]
+    rows = build_preview(table(("05/01/2026", "Pingo Doce\nLoja 4", "-12,50")), SIGNED)
+    mark_duplicates(rows, existing)
+    assert rows[0].duplicate_of == 7

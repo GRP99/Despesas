@@ -23,6 +23,8 @@ _DELIMITERS = ",;\t|"
 _FALLBACK_DELIMITER = ";"
 _SNIFF_CHARS = 64_000
 _PREAMBLE_KEPT = 20
+_BLANK_ROW_ALLOWANCE = 1_000
+_MAX_COLUMNS = 200
 
 
 @dataclass(frozen=True)
@@ -139,14 +141,29 @@ def _read_xlsx(data: bytes, sheet: str | None, header_row: int, limits: UploadLi
             wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:  # any parser failure means an unreadable file
         raise ImportFileError("O ficheiro não é um livro Excel válido ou está danificado.") from exc
+    name = sheet or ""
     try:
-        sheets = tuple(wb.sheetnames)
+        worksheets = {ws.title: ws for ws in wb.worksheets}
+        sheets = tuple(worksheets)
+        if not sheets:
+            raise ImportFileError("O livro não tem folhas de cálculo.")
         name = sheets[0] if sheet is None else sheet
-        if name not in sheets:
+        if name not in worksheets:
+            if name in wb.sheetnames:
+                raise ImportFileError(f"A folha {name} não é uma folha de cálculo. Escolha outra.")
             raise ImportFileError(f"A folha {name} não existe no livro.")
-        rows = wb[name].iter_rows(values_only=True)
-        records = ((number, [_excel_cell(v) for v in row]) for number, row in enumerate(rows, 1))
+        ws = worksheets[name]
+        # Stale or huge <dimension> elements cut rows short or pad them, so ignore them.
+        ws.reset_dimensions()
+        records = (
+            (number, [_excel_cell(v) for v in _trim_columns(row, number)])
+            for number, row in enumerate(ws.iter_rows(values_only=True), 1)
+        )
         table = _build(records, header_row, limits, kind="xlsx")
+    except ImportFileError:
+        raise
+    except Exception as exc:  # worksheet XML is parsed lazily while iterating
+        raise ImportFileError(f"A folha {name} está danificada e não pode ser lida.") from exc
     finally:
         wb.close()
     return RawTable(
@@ -157,6 +174,21 @@ def _read_xlsx(data: bytes, sheet: str | None, header_row: int, limits: UploadLi
         preamble=table.preamble,
         source_rows=table.source_rows,
     )
+
+
+def _trim_columns(row: tuple[object, ...], number: int) -> tuple[object, ...]:
+    """Drop trailing empty cells. Refuse rows with values past the column limit."""
+    if len(row) > _MAX_COLUMNS:
+        tail = row[_MAX_COLUMNS:]
+        if tail.count(None) + tail.count("") != len(tail):
+            raise ImportFileError(
+                f"A linha {number} tem mais de {_MAX_COLUMNS} colunas preenchidas."
+            )
+        row = row[:_MAX_COLUMNS]
+    end = len(row)
+    while end and row[end - 1] in (None, ""):
+        end -= 1
+    return row[:end]
 
 
 def _excel_cell(value: object) -> Cell:
@@ -180,11 +212,16 @@ def _build(
     header: list[Cell] | None = None
     rows: list[tuple[Cell, ...]] = []
     sources: list[int] = []
+    max_scanned = header_row + limits.max_rows + _BLANK_ROW_ALLOWANCE
     for position, (source, cells) in enumerate(records, 1):
+        if position > max_scanned:
+            raise ImportFileError(
+                f"O ficheiro tem mais de {max_scanned} linhas, contando as linhas vazias."
+            )
         cells = [_strip(cell) for cell in cells]
         if position < header_row:
             if not _blank(cells) and len(preamble) < _PREAMBLE_KEPT:
-                preamble.append(tuple(_text(cell) for cell in cells))
+                preamble.append(tuple(cell_text(cell) for cell in cells))
         elif position == header_row:
             header = cells
         elif not _blank(cells):
@@ -196,7 +233,7 @@ def _build(
         raise ImportFileError(f"A linha de cabeçalho {header_row} está vazia ou não existe.")
     width = max([len(header), *(len(row) for row in rows)])
     return RawTable(
-        headers=_unique_headers([_text(cell) for cell in header], width),
+        headers=_unique_headers([cell_text(cell) for cell in header], width),
         rows=tuple(row + ("",) * (width - len(row)) for row in rows),
         kind=kind,
         preamble=tuple(preamble),
@@ -212,7 +249,8 @@ def _blank(cells: list[Cell]) -> bool:
     return all(cell == "" for cell in cells)
 
 
-def _text(cell: Cell) -> str:
+def cell_text(cell: Cell) -> str:
+    """Display text of a cell. Dates become ISO text."""
     return cell.isoformat() if isinstance(cell, date) else str(cell)
 
 
