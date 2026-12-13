@@ -1,0 +1,62 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic values only. Never attach the workbook, bank statements, backups,
+        databases or screenshots with real amounts.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Movimentos for 2026
+        2. Add a movement of -12,50 € of type dbc
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Movimentos
+        - Resumo anual
+        - Geral
+        - Categorias
+        - Importar
+        - Migração do Despesas.xlsm
+        - Cópias de segurança
+        - Validação
+        - Arranque da aplicação
+        - Outra
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: 0.1.0 or a commit SHA
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system, Python version and browser
+      placeholder: macOS 15, Python 3.12, Firefox
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This report contains no real financial data.
+          required: true
