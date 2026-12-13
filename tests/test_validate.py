@@ -3,13 +3,19 @@ from __future__ import annotations
 import hashlib
 import io
 from datetime import date
+from types import MappingProxyType
 
 import openpyxl
 
 from despesas.domain.money import format_eur
 from despesas.domain.movement_types import Account, MovementType
 from despesas.migration.plan import AcceptedDifference
-from despesas.migration.report_sheets import ExpectedValues, ValueKey, parse_report_sheets
+from despesas.migration.report_sheets import (
+    ExpectedValues,
+    SheetsSeen,
+    ValueKey,
+    parse_report_sheets,
+)
 from despesas.migration.validate import (
     Status,
     accepted_differences,
@@ -18,13 +24,19 @@ from despesas.migration.validate import (
     format_report,
     main,
     read_expected,
+    required_areas,
 )
 from despesas.services.container import build_services
 from despesas.storage.adjustments import NewAdjustment
 from despesas.storage.batches import BatchRepository
 from despesas.storage.database import Database
 from despesas.storage.movements import MovementDraft
-from tests.factories import MONTH_NAMES, build_expected_workbook, seed_validation_scenario
+from tests.factories import (
+    MONTH_NAMES,
+    build_english_header_workbook,
+    build_expected_workbook,
+    seed_validation_scenario,
+)
 
 
 def A(row, month=None):
@@ -346,7 +358,9 @@ def test_resolutions_and_accepted_differences_come_from_migration_batches(db):
         batch_id,
         {
             "counts": {"movements": 0, "adjustments": 1, "excluded": 1, "years": [2026]},
-            "resolutions": [],
+            "resolutions": [
+                {"issue_key": "layout:2025", "choice": "acknowledge", "reason": "Em inglês"}
+            ],
             "excluded": [{"sheet": "2026_Movimentos", "row": 7, "reason": "Duplicada"}],
             "accepted": [
                 {
@@ -379,6 +393,8 @@ def test_resolutions_and_accepted_differences_come_from_migration_batches(db):
         for line in lines
     )
     assert any("2026_Movimentos" in line and "Duplicada" in line for line in lines)
+    assert "Folha 2025 sem formato reconhecido, registada como verificada. Motivo: Em inglês" in lines
+    assert not any("Ajuste manual" in line for line in lines)
     report = compare(ExpectedValues({}), services, accepted)
     text = format_report(report.__class__(report.checks, lines))
     assert "Decisões aprovadas na migração" in text
@@ -395,3 +411,46 @@ def test_main_rejects_lock_file_with_exit_code_2(tmp_path, capsys):
 
     assert code == 2
     assert "ficheiro temporário do Excel" in capsys.readouterr().out
+
+
+def test_unrecognized_annual_sheet_fails_coverage_with_exit_code_1(tmp_path, capsys):
+    data_dir = tmp_path / "data"
+    _database(data_dir)
+    workbook = build_english_header_workbook(tmp_path / "ingles.xlsx")
+
+    code = main(["--workbook", str(workbook), "--data-dir", str(data_dir)])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "Áreas sem valores reconhecidos\n- Folha 2026 (resumo anual)" in out
+    assert "Folha 2027" not in out
+    assert "Resultado: 1 áreas sem valores reconhecidos." in out
+
+
+def test_required_area_without_values_is_a_coverage_failure(db):
+    services = _scenario(db)
+    expected = ExpectedValues({A("income_bank", 1): 100000, C("total_expenses"): 0})
+    report = compare(
+        expected, services, required=(("annual", 2026), ("general", None), ("categories", 2026))
+    )
+    assert not report.differences
+    assert report.missing == (("general", None),)
+    assert not report.ok
+    text = format_report(report)
+    assert "Valores comparados por área\n- Folha 2026 (resumo anual): 1\n" in text
+    assert "- Folha 2026_Categorias: 1" in text
+    assert "Áreas sem valores reconhecidos\n- Folha Geral" in text
+
+
+def test_required_areas_follow_movements_and_report_sheets():
+    sheets = SheetsSeen(
+        annual=MappingProxyType({2025: (), 2026: (), 2027: ()}), general=True, categories=(2026,)
+    )
+    assert required_areas(sheets, (2025, 2026, 2028)) == (
+        ("annual", 2025),
+        ("annual", 2026),
+        ("annual", 2028),
+        ("general", None),
+        ("categories", 2026),
+    )
+    assert required_areas(SheetsSeen(), ()) == ()

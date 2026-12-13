@@ -33,8 +33,19 @@ from despesas.domain.reports import (
 )
 from despesas.domain.timeline import MonthFigures
 from despesas.migration.plan import AcceptedDifference
-from despesas.migration.report_sheets import ExpectedValues, ValueKey, parse_report_sheets
-from despesas.migration.workbook_reader import ADVICE, WorkbookError, read_workbook_bytes
+from despesas.migration.report_sheets import (
+    Area,
+    ExpectedValues,
+    SheetsSeen,
+    ValueKey,
+    parse_report_sheets,
+)
+from despesas.migration.workbook_reader import (
+    ADVICE,
+    WorkbookError,
+    movement_years,
+    read_workbook_bytes,
+)
 from despesas.services.container import Services, build_services
 from despesas.storage.adjustments import AdjustmentRepository
 from despesas.storage.batches import BatchRepository
@@ -47,6 +58,10 @@ INVESTMENTS_NOTE = "O Excel soma investimentos categorizados."
 AMBIGUOUS_GROUP_NOTE = (
     "Há um grupo com este nome em despesas e em receitas. Foi comparado o de despesas."
 )
+LAYOUT_PREFIX = "layout:"
+
+AreaKey = tuple[Area, int | None]  # (area, year). Geral is one area: ("general", None).
+_AREA_ORDER = {"annual": 0, "general": 1, "categories": 2}
 
 
 class Status(StrEnum):
@@ -69,6 +84,8 @@ class Check:
 class ValidationReport:
     checks: tuple[Check, ...]
     resolutions: tuple[str, ...] = ()
+    coverage: tuple[tuple[AreaKey, int], ...] = ()  # parsed expected cells per area
+    missing: tuple[AreaKey, ...] = ()  # required areas without any parsed cell
 
     def _with(self, status: Status) -> tuple[Check, ...]:
         return tuple(check for check in self.checks if check.status is status)
@@ -91,7 +108,7 @@ class ValidationReport:
 
     @property
     def ok(self) -> bool:
-        return not self.differences
+        return not self.differences and not self.missing
 
 
 class UsageError(Exception):
@@ -178,20 +195,51 @@ _CATEGORY_SUMMARIES_PT = {
 }
 
 
-def read_expected(path: Path) -> ExpectedValues:
-    """The cached report values of the workbook. The file is read once and never saved."""
+def _load_values(path: Path) -> openpyxl.Workbook:
+    """The workbook with cached values. The file is read once and never saved."""
     data = read_workbook_bytes(path)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            workbook = openpyxl.load_workbook(
+            return openpyxl.load_workbook(
                 io.BytesIO(data), data_only=True, keep_vba=False, read_only=False
             )
     except Exception as exc:  # any parser failure means an unreadable file
         raise WorkbookError(
             f"{path.name} não é um livro Excel válido ou está danificado. {ADVICE}"
         ) from exc
-    return parse_report_sheets(workbook)
+
+
+def read_expected(path: Path) -> ExpectedValues:
+    """The cached report values of the workbook. The file is read once and never saved."""
+    return parse_report_sheets(_load_values(path))
+
+
+def required_areas(sheets: SheetsSeen, years_with_movements: Sequence[int]) -> tuple[AreaKey, ...]:
+    """Areas that must have values: the annual sheet of every year with movements, Geral when
+    the sheet exists, and every Categorias sheet."""
+    areas: list[AreaKey] = [("annual", year) for year in sorted(set(years_with_movements))]
+    if sheets.general:
+        areas.append(("general", None))
+    areas += [("categories", year) for year in sorted(set(sheets.categories))]
+    return tuple(areas)
+
+
+def _area_of(key: ValueKey) -> AreaKey:
+    return (key.area, None if key.area == "general" else key.year)
+
+
+def _area_sort(area: AreaKey) -> tuple[int, int]:
+    return _AREA_ORDER[area[0]], area[1] or 0
+
+
+def describe_area(area: AreaKey) -> str:
+    kind, year = area
+    if kind == "annual":
+        return f"Folha {year} (resumo anual)"
+    if kind == "general":
+        return "Folha Geral"
+    return f"Folha {year}_Categorias"
 
 
 def accepted_differences(db: Database) -> tuple[AcceptedDifference, ...]:
@@ -223,11 +271,20 @@ def describe_resolutions(db: Database) -> tuple[str, ...]:
             f"Linha excluída: {item['sheet']}, linha {item['row']}. Motivo: {item['reason']}"
             for item in result.get("excluded", ())
         ]
+        acknowledged = [
+            item for item in result.get("resolutions", ()) if item.get("choice") == "acknowledge"
+        ]
         lines += [
             f"Ajuste manual verificado sem correção: {item['issue_key'].removeprefix('adjust:')}."
             f" Motivo: {item['reason']}"
-            for item in result.get("resolutions", ())
-            if item.get("choice") == "acknowledge"
+            for item in acknowledged
+            if not item["issue_key"].startswith(LAYOUT_PREFIX)
+        ]
+        lines += [
+            f"Folha {item['issue_key'].removeprefix(LAYOUT_PREFIX)} sem formato reconhecido,"
+            f" registada como verificada. Motivo: {item['reason']}"
+            for item in acknowledged
+            if item["issue_key"].startswith(LAYOUT_PREFIX)
         ]
     return tuple(lines)
 
@@ -472,11 +529,24 @@ def compare(
     expected: ExpectedValues,
     services: Services,
     accepted: Sequence[AcceptedDifference] = (),
+    *,
+    required: Sequence[AreaKey] = (),
 ) -> ValidationReport:
-    """One check per expected cell. Cells the rules skip, such as blank balances, are left out."""
+    """One check per expected cell. Cells the rules skip, such as blank balances, are left out.
+
+    Each area in `required` must have at least one parsed expected cell, else it is `missing`.
+    """
     app = _Actuals(services)
     checks = (_check(key, cents, expected, app, accepted) for key, cents in expected.values.items())
-    return ValidationReport(tuple(check for check in checks if check is not None))
+    counts: dict[AreaKey, int] = dict.fromkeys(required, 0)
+    for key in expected.values:
+        area = _area_of(key)
+        counts[area] = counts.get(area, 0) + 1
+    return ValidationReport(
+        tuple(check for check in checks if check is not None),
+        coverage=tuple(sorted(counts.items(), key=lambda item: _area_sort(item[0]))),
+        missing=tuple(area for area in required if not counts[area]),
+    )
 
 
 def _amount(cents: int | None, blank: str) -> str:
@@ -507,6 +577,15 @@ def format_report(report: ValidationReport) -> str:
         ("Diferenças aceites na migração", report.accepted),
         ("Divergências documentadas", report.divergences),
     )
+    if report.coverage:
+        lines += ["", "Valores comparados por área"]
+        lines += [f"- {describe_area(area)}: {count}" for area, count in report.coverage]
+    if report.missing:
+        lines += ["", "Áreas sem valores reconhecidos"]
+        lines += [
+            f"- {describe_area(area)}: confirme os cabeçalhos e os nomes das linhas da folha."
+            for area in report.missing
+        ]
     for title, checks in sections:
         if checks:
             lines += ["", title, *(_describe_check(check) for check in checks)]
@@ -519,7 +598,12 @@ def format_report(report: ValidationReport) -> str:
     if report.ok:
         lines.append("Resultado: Sem diferenças.")
     else:
-        lines.append(f"Resultado: {len(report.differences)} diferenças por explicar.")
+        parts = []
+        if report.differences:
+            parts.append(f"{len(report.differences)} diferenças por explicar")
+        if report.missing:
+            parts.append(f"{len(report.missing)} áreas sem valores reconhecidos")
+        lines.append(f"Resultado: {'; '.join(parts)}.")
     return "\n".join(lines)
 
 
@@ -568,9 +652,13 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else 2
     try:
-        expected = read_expected(args.workbook)
+        workbook = _load_values(args.workbook)
+        expected = parse_report_sheets(workbook)
+        required = required_areas(expected.sheets, movement_years(workbook))
         with open_private_copy(args.data_dir) as db:
-            report = compare(expected, build_services(db), accepted_differences(db))
+            report = compare(
+                expected, build_services(db), accepted_differences(db), required=required
+            )
             report = replace(report, resolutions=describe_resolutions(db))
     except (WorkbookError, UsageError) as exc:
         print(exc, file=out)

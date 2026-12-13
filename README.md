@@ -91,8 +91,9 @@ record is saved, or nothing is.
 2. Close Excel. If the workbook had unsaved changes, save them and repeat step 1.
 3. Start the app and open `Dados e cópias`, then `Migrar Despesas.xlsm`. Upload the copy.
 4. Resolve every issue on the review page: legacy or missing types, formula amounts, category
-   matches between years, opening balances, manual adjustments and balance differences.
-   Each issue needs an explicit decision. Nothing is written yet.
+   matches between years, opening balances, manual adjustments, balance differences and annual
+   sheets whose month header or `Acumulado` rows are not recognized. Each issue needs an
+   explicit decision. Nothing is written yet.
 5. Confirm. The app saves the movements, categories, opening balances and accepted corrections.
 
 Repeating the migration on a migrated database is refused and changes nothing.
@@ -111,8 +112,11 @@ After the migration, compare the app's reports with the values the workbook disp
 - It checks every annual row for each year, every `Geral` cell and the `Categorias` totals.
   It prints the expected value, the actual value and the difference. Documented divergences and
   differences accepted during migration review are listed, not failed.
-- Exit code `0`: no unexplained difference. `1`: at least one difference. `2`: a usage error,
-  such as a missing database or an unreadable workbook.
+- It prints how many values it compared per sheet. The annual sheet of every year with
+  movements, `Geral` and every `Categorias` sheet must have recognized values. A sheet without
+  any is listed under `Áreas sem valores reconhecidos` and fails the check.
+- Exit code `0`: no unexplained difference. `1`: at least one difference or one sheet without
+  recognized values. `2`: a usage error, such as a missing database or an unreadable workbook.
 
 The output contains your financial values. Read it in the terminal only. Do not paste it into
 issues, commits, documentation or chat tools.

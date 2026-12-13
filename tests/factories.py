@@ -423,3 +423,23 @@ def seed_validation_scenario(services) -> None:
             MovementDraft(date.fromisoformat(iso), "Movimento fictício", cents,
                           MovementType(code), category_id)
         )
+
+
+def build_english_header_workbook(path: Path) -> Path:
+    """One 2026 movement and a 2026 annual sheet whose month headers are in English."""
+    return build_expected_workbook(
+        path,
+        {
+            "2026_Movimentos": {
+                "A2": "Data", "B2": "Descrição", "C2": "Valor", "D2": "Tipo",
+                "A3": date(2026, 1, 5), "B3": "Compra fictícia", "C3": -10, "D3": "dbc",
+            },
+            "2026": {
+                "D2": "January", "E2": "February", "Q2": "Total",
+                "B3": "Rendimentos", "C3": "Bc", "D3": 0,
+                "B11": "Acumulado", "C11": "Bc", "D11": 100, "C12": "Car", "D12": 0,
+            },
+            "2027_Movimentos": {"A2": "Data", "B2": "Descrição", "C2": "Valor", "D2": "Tipo"},
+            "2027": {"D2": "January", "E2": "February"},
+        },
+    )  # fmt: skip

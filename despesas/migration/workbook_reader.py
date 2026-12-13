@@ -231,6 +231,22 @@ def cell_date(value: object) -> date | None:
         return None
 
 
+def movement_years(wb: openpyxl.Workbook) -> tuple[int, ...]:
+    """Years of the movement sheets with at least one row that has a date, description or amount."""
+    years = []
+    for year, ws in _sheets(wb, MOVEMENTS_SHEET):
+        header = [cell.value for cell in ws[_HEADER_ROW]] if ws.max_row >= _HEADER_ROW else []
+        columns = movement_columns(header)
+        fields = [columns[name] for name in ("date", "description", "amount") if name in columns]
+        if any(
+            not _blank(ws.cell(r, column).value)
+            for r in range(_HEADER_ROW + 1, ws.max_row + 1)
+            for column in fields
+        ):
+            years.append(year)
+    return tuple(years)
+
+
 def _read_rows(formulas: openpyxl.Workbook, values: openpyxl.Workbook) -> tuple[SourceRow, ...]:
     rows: list[SourceRow] = []
     for year, ws in _sheets(formulas, MOVEMENTS_SHEET):

@@ -17,7 +17,7 @@ from despesas.migration.plan import (
     SheetSummary,
     evaluate_migration,
 )
-from despesas.migration.report_sheets import ExpectedValues, ValueKey
+from despesas.migration.report_sheets import ExpectedValues, SheetsSeen, ValueKey
 from despesas.migration.workbook_reader import (
     CategorySheet,
     ManualAdjustmentCandidate,
@@ -28,7 +28,12 @@ from despesas.migration.workbook_reader import (
     read_workbook,
 )
 from despesas.storage.adjustments import NewAdjustment
-from tests.factories import build_synthetic_workbook, sample_categories, sample_rows_by_year
+from tests.factories import (
+    build_english_header_workbook,
+    build_synthetic_workbook,
+    sample_categories,
+    sample_rows_by_year,
+)
 
 S25 = "2025_Movimentos"
 
@@ -819,3 +824,31 @@ def test_synthetic_workbook_end_to_end(tmp_path):
         Account.FE: 30000,
         Account.DP: 200000,
     }
+
+
+def test_unrecognized_annual_sheet_layout_blocks_until_acknowledged(tmp_path):
+    snapshot = read_workbook(build_english_header_workbook(tmp_path / "ingles.xlsx"))
+    r = evaluate_migration(snapshot, [])
+    assert keys(r, unresolved=True) == {"layout:2026"}
+    found = issue(r, "layout:2026")
+    assert found.kind == IssueKind.SHEET_LAYOUT and found.options == ("acknowledge",)
+    assert found.sheet == "2026" and "o cabeçalho dos meses não foi reconhecido" in found.message_pt
+    assert "layout:2027" not in keys(r)
+
+    r = evaluate_migration(snapshot, [Resolution("layout:2026", "acknowledge")])
+    assert not r.can_commit
+    r = evaluate_migration(
+        snapshot, [Resolution("layout:2026", "acknowledge", reason="Cabeçalhos em inglês")]
+    )
+    assert r.can_commit and not r.unresolved
+
+
+def test_annual_sheet_without_accumulated_rows_is_a_layout_issue():
+    values = {annual("income_bank", 1): 0}
+    sheets = SheetsSeen(annual=MappingProxyType({2025: ("falta a linha Acumulado Bc",)}))
+    snapshot = replace(
+        snap([src(3)]), expected=ExpectedValues(MappingProxyType(values), sheets)
+    )
+    r = evaluate_migration(snapshot, [])
+    assert keys(r, unresolved=True) == {"layout:2025"}
+    assert "falta a linha Acumulado Bc" in issue(r, "layout:2025").message_pt

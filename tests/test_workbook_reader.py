@@ -20,6 +20,7 @@ from despesas.migration.workbook_reader import (
     SourceRow,
     WorkbookError,
     check_archive_size,
+    movement_years,
     read_workbook,
     read_workbook_bytes,
 )
@@ -27,6 +28,7 @@ from tests.factories import (
     MONTH_COLUMNS,
     MONTH_NAMES,
     SynthRow,
+    build_english_header_workbook,
     build_expected_workbook,
     build_synthetic_workbook,
     inject_cached_values,
@@ -513,3 +515,12 @@ def test_right_block_categories_take_their_own_section(tmp_path):
     assert snapshot.category_problems == (
         '2024_Categorias!R11: a categoria "Perdida" não tem secção (Despesas ou Receitas).',
     )
+
+
+def test_movement_years_skip_template_sheets(tmp_path):
+    path = build_english_header_workbook(tmp_path / "ingles.xlsx")
+    assert movement_years(openpyxl.load_workbook(path, data_only=True)) == (2026,)
+
+
+def test_movement_years_of_synthetic_workbook(synth):
+    assert movement_years(openpyxl.load_workbook(synth, data_only=True)) == (2022, 2025)

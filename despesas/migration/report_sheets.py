@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from types import MappingProxyType
@@ -90,8 +90,19 @@ class ValueKey:
 
 
 @dataclass(frozen=True)
+class SheetsSeen:
+    """The report sheets of the workbook, by kind."""
+
+    # Year of each annual sheet -> layout problems in Portuguese. Empty = layout recognized.
+    annual: Mapping[int, tuple[str, ...]] = field(default_factory=lambda: MappingProxyType({}))
+    general: bool = False  # a Geral sheet exists
+    categories: tuple[int, ...] = ()  # years of the YYYY_Categorias sheets
+
+
+@dataclass(frozen=True)
 class ExpectedValues:
     values: Mapping[ValueKey, int | None]  # cents. None = blank cell
+    sheets: SheetsSeen = field(default_factory=SheetsSeen)
 
 
 @dataclass(frozen=True)
@@ -155,23 +166,44 @@ def annual_row_keys(ws: Worksheet, start: int) -> dict[int, str]:
     return keys
 
 
+_BALANCE_ROWS_PT = {"accumulated_bank": "Acumulado Bc", "accumulated_cr": "Acumulado Cr"}
+
+
+def annual_layout_problems(layout: AnnualLayout | None) -> tuple[str, ...]:
+    """Why an annual sheet's values cannot all be read. Empty when the layout is recognized."""
+    if layout is None:
+        return ("o cabeçalho dos meses não foi reconhecido",)
+    found = set(layout.rows.values())
+    return tuple(
+        f"falta a linha {name}" for row, name in _BALANCE_ROWS_PT.items() if row not in found
+    )
+
+
 def parse_report_sheets(values_wb: openpyxl.Workbook) -> ExpectedValues:
     values: dict[ValueKey, int | None] = {}
+    annual: dict[int, tuple[str, ...]] = {}
     years = sorted(int(name) for name in values_wb.sheetnames if ANNUAL_SHEET.fullmatch(name))
     for year in years:
-        _parse_annual(values_wb[str(year)], year, values)
-    if "Geral" in values_wb.sheetnames:
+        annual[year] = _parse_annual(values_wb[str(year)], year, values)
+    general = "Geral" in values_wb.sheetnames
+    if general:
         _parse_general(values_wb["Geral"], values)
+    category_years: list[int] = []
     for name in values_wb.sheetnames:
         if match := CATEGORIES_SHEET.fullmatch(name):
+            category_years.append(int(match.group(1)))
             _parse_categories(values_wb[name], int(match.group(1)), values)
-    return ExpectedValues(MappingProxyType(values))
+    sheets = SheetsSeen(MappingProxyType(annual), general, tuple(sorted(category_years)))
+    return ExpectedValues(MappingProxyType(values), sheets)
 
 
-def _parse_annual(ws: Worksheet, year: int, values: dict[ValueKey, int | None]) -> None:
+def _parse_annual(
+    ws: Worksheet, year: int, values: dict[ValueKey, int | None]
+) -> tuple[str, ...]:
+    """Adds the sheet's values. Returns its layout problems."""
     layout = annual_layout(ws)
     if layout is None:
-        return
+        return annual_layout_problems(None)
     columns: dict[int, int | None] = dict(layout.months)
     if layout.total_column is not None:
         columns[layout.total_column] = None
@@ -184,6 +216,7 @@ def _parse_annual(ws: Worksheet, year: int, values: dict[ValueKey, int | None]) 
             elif key in values:
                 continue
             values[key] = cents
+    return annual_layout_problems(layout)
 
 
 def _add(left: int | None, right: int | None) -> int | None:

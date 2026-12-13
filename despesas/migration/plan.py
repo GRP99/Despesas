@@ -46,6 +46,7 @@ class IssueKind(StrEnum):
     MANUAL_ADJUSTMENT = "manual_adjustment"
     OPENING = "opening"
     DISCREPANCY = "discrepancy"
+    SHEET_LAYOUT = "sheet_layout"
 
 
 @dataclass(frozen=True)
@@ -183,6 +184,7 @@ def evaluate_migration(
     openings = _openings(snapshot.openings, review)
     corrections = _manual_adjustments(snapshot.manual_adjustments, review)
     _category_problems(snapshot.category_problems, review)
+    _sheet_layouts(snapshot, review)
     categories = _Categories(snapshot.category_sheets)
     identities = _identities(snapshot.category_sheets, review)
     planned, excluded = _plan_rows(snapshot.rows, categories, review)
@@ -372,6 +374,29 @@ def _category_problems(problems: Sequence[str], review: _Issues) -> None:
                 sheet=problem.split("!")[0],
                 row=None,
                 message_pt=f"{problem} Esta linha não será migrada como categoria.",
+                options=("acknowledge",),
+            )
+        )
+
+
+def _sheet_layouts(snapshot: WorkbookSnapshot, review: _Issues) -> None:
+    """Annual sheets of years with movements whose values cannot all be read and compared."""
+    layouts = snapshot.expected.sheets.annual
+    for year in sorted({row.year for row in snapshot.rows}):
+        problems = layouts.get(year)
+        if not problems:
+            continue
+        review.decide(
+            Issue(
+                key=f"layout:{year}",
+                kind=IssueKind.SHEET_LAYOUT,
+                sheet=str(year),
+                row=None,
+                message_pt=(
+                    f"A folha {year} não tem o formato esperado: {'; '.join(problems)}."
+                    " Os valores desta folha não podem ser comparados com a migração."
+                    " Corrija a folha e carregue o livro de novo, ou registe que foi verificado."
+                ),
                 options=("acknowledge",),
             )
         )

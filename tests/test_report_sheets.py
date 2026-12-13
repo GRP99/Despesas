@@ -277,3 +277,33 @@ def test_annual_header_with_abbreviations_and_dates(tmp_path):
         (2026, 12): 700,
         (2026, None): None,
     }
+
+
+def test_sheets_seen_lists_report_sheets_and_layout_problems(tmp_path):
+    path = build_expected_workbook(
+        tmp_path / "folhas.xlsx",
+        {
+            "2026": _annual_2026(),
+            "2025": {"D2": "January", "E2": "February", "Q2": "Total", "B3": "Rendimentos"},
+            "2024": {
+                "D2": "Janeiro", "E2": "Fevereiro", "B3": "Rendimentos", "C3": "Bc",
+                "B11": "Acumulado", "C11": "Bc",
+            },
+            "Geral": {"B2": "Indicador"},
+            "2026_Categorias": {"C2": "Categoria"},
+            "2025_Movimentos": {"A2": "Data"},
+        },
+    )  # fmt: skip
+    sheets = parse_report_sheets(openpyxl.load_workbook(path, data_only=True)).sheets
+    assert sheets.annual[2026] == ()
+    assert sheets.annual[2025] == ("o cabeçalho dos meses não foi reconhecido",)
+    assert sheets.annual[2024] == ("falta a linha Acumulado Cr",)
+    assert set(sheets.annual) == {2024, 2025, 2026}
+    assert sheets.general is True
+    assert sheets.categories == (2026,)
+
+
+def test_sheets_seen_is_empty_without_report_sheets(tmp_path):
+    path = build_expected_workbook(tmp_path / "vazio.xlsx", {"aux": {"A1": "x"}})
+    sheets = parse_report_sheets(openpyxl.load_workbook(path, data_only=True)).sheets
+    assert (dict(sheets.annual), sheets.general, sheets.categories) == ({}, False, ())
