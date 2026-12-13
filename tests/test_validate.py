@@ -7,7 +7,7 @@ from datetime import date
 import openpyxl
 
 from despesas.domain.money import format_eur
-from despesas.domain.movement_types import Account
+from despesas.domain.movement_types import Account, MovementType
 from despesas.migration.plan import AcceptedDifference
 from despesas.migration.report_sheets import ExpectedValues, ValueKey, parse_report_sheets
 from despesas.migration.validate import (
@@ -23,6 +23,7 @@ from despesas.services.container import build_services
 from despesas.storage.adjustments import NewAdjustment
 from despesas.storage.batches import BatchRepository
 from despesas.storage.database import Database
+from despesas.storage.movements import MovementDraft
 from tests.factories import MONTH_NAMES, build_expected_workbook, seed_validation_scenario
 
 
@@ -255,6 +256,89 @@ def test_accepted_flow_difference_applies_to_its_month_and_total(db):
     assert by_key[A("income", 2)].status is Status.DIFFERENCE
 
 
+def test_accepted_component_flow_gap_carries_into_derived_annual_and_general_cells(db):
+    services = _scenario(db)
+    expected = ExpectedValues(
+        {
+            A("income_bank", 1): 100100,
+            A("income", 1): 100100,
+            A("income"): 100100,
+            A("profit", 1): 75050,
+            A("profit"): 75050,
+            G(2026, "income"): 100100,
+            G(2026, "profit"): 75050,
+            A("expenses"): -25050,
+        }
+    )
+    accepted = (AcceptedDifference(A("income_bank", 1), 100, "Arredondamento"),)
+
+    by_key = {c.key: c for c in compare(expected, services, accepted).checks}
+
+    assert {k for k, c in by_key.items() if c.status is Status.ACCEPTED} == set(expected.values) - {
+        A("expenses")
+    }
+    assert by_key[A("expenses")].status is Status.MATCH
+    assert by_key[G(2026, "income")].note_pt == "Arredondamento"
+    without = {c.key: c.status for c in compare(expected, services).checks}
+    assert without[G(2026, "income")] is Status.DIFFERENCE
+    assert without[A("income")] is Status.DIFFERENCE
+
+
+def _two_year_scenario(db):
+    services = build_services(db, clock=lambda: date(2026, 3, 1))
+    for iso, cents, code in (
+        ("2025-03-10", 100000, "rbc"),
+        ("2025-06-01", -10000, "dp"),
+        ("2026-01-10", 50000, "rbc"),
+    ):
+        services.movements.create(
+            MovementDraft(date.fromisoformat(iso), "Movimento fictício", cents, MovementType(code))
+        )
+    return services
+
+
+def test_accepted_product_increment_carries_into_general_invested_and_later_products(db):
+    services = _two_year_scenario(db)
+    expected = ExpectedValues(
+        {
+            G(2025, "income"): 100000,
+            G(2025, "invested"): 10500,
+            G(2025, "dp"): 10500,
+            G(2026, "income"): 50000,
+            G(2026, "invested"): 0,
+            G(2026, "dp"): 10500,
+        }
+    )
+    accepted = (AcceptedDifference(ValueKey("annual", 2025, "dp", 12), 500, "Juros"),)
+
+    by_key = {c.key: c for c in compare(expected, services, accepted).checks}
+
+    assert {k for k, c in by_key.items() if c.status is Status.ACCEPTED} == {
+        G(2025, "invested"),
+        G(2025, "dp"),
+        G(2026, "dp"),
+    }
+    assert (by_key[G(2025, "invested")].actual, by_key[G(2026, "dp")].actual) == (10000, 10000)
+    assert by_key[G(2026, "invested")].status is Status.MATCH
+    assert compare(expected, services).differences != ()
+
+
+def test_accepted_december_balance_gap_carries_into_next_year_months(db):
+    services = _two_year_scenario(db)
+    expected = ExpectedValues(
+        {
+            ValueKey("annual", 2026, "accumulated_bank", 1): 140100,
+            ValueKey("annual", 2026, "accumulated_bank", 2): 140100,
+        }
+    )
+    accepted = (AcceptedDifference(ValueKey("annual", 2025, "accumulated_bank", 12), 100, "Saldo"),)
+
+    report = compare(expected, services, accepted)
+
+    assert [(c.actual, c.status) for c in report.checks] == [(140000, Status.ACCEPTED)] * 2
+    assert {c.status for c in compare(expected, services).checks} == {Status.DIFFERENCE}
+
+
 def test_resolutions_and_accepted_differences_come_from_migration_batches(db):
     batches = BatchRepository(db)
     batch_id = batches.create("migration", "livro.xlsm", "abc")
@@ -290,7 +374,10 @@ def test_resolutions_and_accepted_differences_come_from_migration_batches(db):
     assert any(
         "31/03/2026" in line and format_eur(-500) in line and "Acerto" in line for line in lines
     )
-    assert any("Diferença do Excel" in line and format_eur(100) in line for line in lines)
+    assert any(
+        "Diferença do Excel" in line and f"{format_eur(100)} (Excel menos app)" in line
+        for line in lines
+    )
     assert any("2026_Movimentos" in line and "Duplicada" in line for line in lines)
     report = compare(ExpectedValues({}), services, accepted)
     text = format_report(report.__class__(report.checks, lines))

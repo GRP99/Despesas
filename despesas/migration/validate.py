@@ -129,6 +129,14 @@ _BALANCE_PARTS: Mapping[str, tuple[str, ...]] = {
     "wealth": ("accumulated_bank", "accumulated_cr", *_PRODUCT_ROWS),
     **{row: (row,) for row in _PRODUCT_ROWS},
 }
+# Accepted rows whose offsets add up in each flow row. Review records the component rows.
+_FLOW_PARTS: Mapping[str, tuple[str, ...]] = {
+    "income": ("income", "income_bank", "income_cr"),
+    "expenses": ("expenses", "expense_bank", "expense_cr"),
+    "profit": (
+        "profit", "income", "income_bank", "income_cr", "expenses", "expense_bank", "expense_cr",
+    ),
+}  # fmt: skip
 _TEMPLATE_ROWS = ("income", "expenses")
 
 _MONTHS_PT = (
@@ -208,7 +216,7 @@ def describe_resolutions(db: Database) -> tuple[str, ...]:
     for _, result in results:
         lines += [
             f"Diferença aceite em {describe_key(difference.key)}:"
-            f" {format_eur(difference.cents)}. Motivo: {difference.reason}"
+            f" {format_eur(difference.cents)} (Excel menos app). Motivo: {difference.reason}"
             for difference in _accepted_of(result)
         ]
         lines += [
@@ -381,7 +389,14 @@ def _accepted_offset(
     key: ValueKey, accepted: Sequence[AcceptedDifference]
 ) -> tuple[int, list[str]]:
     """The accepted amount expected minus actual should show at this cell, and its reasons."""
-    if key.row in _BALANCE_PARTS:
+    if key.area == "general" and key.row == "invested":
+        # Geral Investido is the change in products during the year.
+        found = [
+            item
+            for item in accepted
+            if item.key == key or (item.key.row in _PRODUCT_ROWS and item.key.year == key.year)
+        ]
+    elif key.row in _BALANCE_PARTS:
         parts = _BALANCE_PARTS[key.row]
         until = (key.year, key.month or 12)
         found = [
@@ -389,14 +404,18 @@ def _accepted_offset(
             for item in accepted
             if item.key.row in parts and (item.key.year, item.key.month or 12) <= until
         ]
-    elif key.month is None:
+    else:
+        rows = _FLOW_PARTS.get(key.row, (key.row,))
         found = [
             item
             for item in accepted
-            if (item.key.area, item.key.year, item.key.row) == (key.area, key.year, key.row)
+            if item.key == key
+            or (
+                (item.key.area, item.key.year) == ("annual", key.year)
+                and item.key.row in rows
+                and key.month in (None, item.key.month)
+            )
         ]
-    else:
-        found = [item for item in accepted if item.key == key]
     reasons = list(dict.fromkeys(item.reason for item in found))
     return sum(item.cents for item in found), reasons
 
