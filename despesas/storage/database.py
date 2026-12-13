@@ -65,6 +65,8 @@ class Database:
         self._lock = threading.RLock()
         self._depth = 0
         self._doomed = False
+        self._target = SCHEMA_VERSION
+        self._migrations: Mapping[int, Callable[[sqlite3.Connection], None]] = MIGRATIONS
 
     @classmethod
     def open(
@@ -77,6 +79,7 @@ class Database:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         database = cls(path, connect(path))
+        database._target, database._migrations = target, migrations
         try:
             database._upgrade(target, migrations)
         except BaseException:
@@ -164,11 +167,25 @@ class Database:
                 conn.execute("ROLLBACK")
             raise
 
+    def backup_to(self, target: sqlite3.Connection) -> None:
+        """Copy the committed database into `target` while no transaction can start."""
+        with self._lock:
+            # SQLite never finishes a backup whose source connection has an open write.
+            if self.conn.in_transaction:
+                raise RuntimeError("Cannot back up inside a transaction.")
+            self.conn.backup(target)
+
     def close(self) -> None:
         if self._conn is not None:
             self._conn.close()
             self._conn = None
 
     def reopen(self) -> None:
+        """Reconnect to `path` and apply any pending schema migrations."""
         self.close()
         self._conn = connect(self.path)
+        try:
+            self._upgrade(self._target, self._migrations)
+        except BaseException:
+            self.close()
+            raise

@@ -2,9 +2,44 @@
 {% block title %}Dados e cópias | Despesas{% endblock %}
 {% block content %}
 <h1>Dados e cópias</h1>
-<p class="hint">Todos os dados ficam num único ficheiro SQLite neste computador.</p>
+<p class="hint">Todos os dados ficam num único ficheiro SQLite neste computador. Para mudar de computador, descarregue uma cópia aqui e restaure-a no outro computador.</p>
+
+{%- for message in get_flashed_messages() %}
+<div class="rule" role="status">{{ message }}</div>
+{%- endfor %}
+{%- if error %}
+<div class="rule alert" role="alert">{{ error }}</div>
+{%- endif %}
+
 <div class="panel pad">
   <h2>Base de dados</h2>
   <p>Ficheiro: <code>{{ db_path }}</code></p>
+  <div class="actions">
+    <a class="button primary" href="/dados/copia">Descarregar cópia</a>
+  </div>
+  <p class="note">A cópia é um único ficheiro com todos os movimentos, categorias, saldos e perfis de importação.</p>
+</div>
+
+<form class="panel pad" method="post" action="/dados/restaurar" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Restaurar cópia</h2>
+  <p class="hint">Substitui todos os dados atuais pelos dados da cópia. Antes disso, os dados atuais são guardados em <code>{{ recovery_dir }}</code>.</p>
+  <div class="form-grid">
+    <label for="ficheiro" class="wide">Ficheiro da cópia
+      <input type="file" id="ficheiro" name="ficheiro" accept=".db,.sqlite,.sqlite3" required>
+    </label>
+    <label class="check wide"><input type="checkbox" name="confirmar" value="1" required> Confirmo que quero substituir os dados atuais</label>
+  </div>
+  <div class="actions">
+    <button type="submit" class="primary">Restaurar cópia</button>
+  </div>
+</form>
+
+<div class="panel pad">
+  <h2>Migrar Despesas.xlsm</h2>
+  <p>Importa o histórico do livro Excel para uma base de dados vazia. O ficheiro Excel não é alterado.</p>
+  <div class="actions">
+    <a class="button" href="/dados/migracao">Migrar Despesas.xlsm</a>
+  </div>
 </div>
 {% endblock %}

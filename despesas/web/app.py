@@ -6,8 +6,9 @@ import secrets
 import weakref
 from collections.abc import Callable
 from datetime import date
+from pathlib import Path
 
-from flask import Flask, g, redirect, render_template, request, session
+from flask import Flask, g, redirect, request, session
 from werkzeug.routing import BaseConverter, ValidationError
 
 from despesas.config import AppConfig
@@ -61,6 +62,8 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
 
     services = build_services(Database.open(config.db_path), clock)
     app.extensions["services"] = services
+    app.extensions["clock"] = clock
+    app.extensions["data_dir"] = Path(config.data_dir)
     weakref.finalize(app, services.db.close)
 
     init_security(app, config.port)
@@ -68,12 +71,14 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
     app.add_template_filter(format_pt_date, "pt_date")
 
     from despesas.web.categories import bp as categories_bp
+    from despesas.web.data import bp as data_bp
     from despesas.web.movements import bp as movements_bp
     from despesas.web.reports import bp as reports_bp
 
     app.register_blueprint(movements_bp)
     app.register_blueprint(reports_bp)
     app.register_blueprint(categories_bp)
+    app.register_blueprint(data_bp)
 
     @app.context_processor
     def navigation():
@@ -103,10 +108,6 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
         if value.isascii() and value.isdigit() and MIN_YEAR <= int(value) <= MAX_YEAR:
             return redirect(f"/ano/{int(value)}")
         return redirect("/")
-
-    @app.get("/dados")
-    def data():
-        return render_template("data.html")
 
     @app.get("/saude")
     def health():

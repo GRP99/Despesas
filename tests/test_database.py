@@ -129,6 +129,35 @@ def test_fold_is_registered_after_reopen(db):
     assert db.conn.execute("pragma foreign_keys").fetchone()[0] == 1
 
 
+def test_reopen_applies_pending_migrations_with_backup(tmp_path):
+    path = tmp_path / "r.db"
+    database = Database.open(
+        path, target=2, migrations={2: lambda c: c.execute("create table x(i)")}
+    )
+    raw = sqlite3.connect(path, isolation_level=None)
+    raw.execute("drop table x")
+    raw.execute("update schema_meta set value = '1' where key = 'schema_version'")
+    raw.close()
+    for old_backup in tmp_path.glob("r.db.pre-v2*.bak"):
+        old_backup.unlink()
+
+    database.reopen()
+
+    assert database.conn.execute("select value from schema_meta").fetchone()[0] == "2"
+    assert database.conn.execute("select count(*) from x").fetchone()[0] == 0
+    assert list(tmp_path.glob("r.db.pre-v2*.bak"))
+    database.close()
+
+
+def test_backup_inside_a_transaction_is_refused(db, tmp_path):
+    target = sqlite3.connect(tmp_path / "copia.db")
+    with pytest.raises(RuntimeError), db.transaction():
+        db.backup_to(target)
+    db.backup_to(target)
+    assert target.execute("select value from schema_meta").fetchone()[0] == "1"
+    target.close()
+
+
 def test_migration_source_row_is_unique(db):
     batch_id = add_batch(db)
     first = insert_movement(db, "2025-01-02")
