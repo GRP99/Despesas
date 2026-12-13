@@ -393,3 +393,17 @@ def build_expected_workbook(path: Path, sheets: Mapping[str, Mapping[str, object
             ws[address] = value
     wb.save(path)
     return path
+
+
+def large_member_zip(size: int, *, chunk: int = 1_000_000) -> bytes:
+    """A small zip holding one highly compressible member of `size` uncompressed bytes."""
+    buffer = io.BytesIO()
+    zeros = b"\0" * chunk
+    with (
+        zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive,
+        archive.open("xl/grande.xml", "w", force_zip64=True) as member,
+    ):
+        for _ in range(size // chunk):
+            member.write(zeros)
+        member.write(b"\0" * (size % chunk))
+    return buffer.getvalue()

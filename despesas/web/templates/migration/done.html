@@ -12,8 +12,13 @@
     <li>{{ result.excluded }} {{ "linha excluída" if result.excluded == 1 else "linhas excluídas" }}</li>
   </ul>
   <p>Anos: {{ result.years | join(", ") }}</p>
-  {%- if without_sheet %}
-  <p>Os anos sem folha Categorias receberam a configuração de categorias de {{ template_year }}. Anos sem folha Categorias: {{ without_sheet | join(", ") }}.</p>
+  {%- if category_sources %}
+  <p>Anos sem folha Categorias:</p>
+  <ul>
+    {%- for year, source in category_sources %}
+    <li>{{ year }}: categorias copiadas de {{ source }}</li>
+    {%- endfor %}
+  </ul>
   {%- endif %}
   <div class="actions">
     {%- if result.years %}

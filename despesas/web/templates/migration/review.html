@@ -104,6 +104,10 @@
         </select>
         {{ error_text(prefix, "escolha", errs) }}
       </label>
+      {%- set difference = difference_text(issue) %}
+      {%- if difference %}
+      <p class="note" data-choices="accept_difference">Aceitar a diferença regista a diferença calculada: {{ difference }}.</p>
+      {%- endif %}
       {%- if "valor" in fields %}
       {%- set value = submitted.get("valor", "") if mine else (amount_text(decision.cents) if decision and decision.cents is not none else "") %}
       <label data-choices="{{ fields['valor'] | join(' ') }}">Valor (€){% if "value" not in fields["valor"] %}, opcional{% endif %}

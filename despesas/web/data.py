@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -26,6 +26,7 @@ from despesas.domain.movement_types import LABELS_PT, MovementType
 from despesas.migration.commit import AlreadyMigrated, MigrationNotAllowed, commit_migration
 from despesas.migration.plan import (
     EXCLUDE,
+    NEEDS_REASON,
     TYPE_CODES,
     Issue,
     IssueKind,
@@ -33,7 +34,12 @@ from despesas.migration.plan import (
     Resolution,
     evaluate_migration,
 )
-from despesas.migration.workbook_reader import WorkbookError, WorkbookSnapshot, read_workbook
+from despesas.migration.workbook_reader import (
+    ADVICE,
+    WorkbookError,
+    WorkbookSnapshot,
+    read_workbook,
+)
 from despesas.services.backup import RestoreError, create_backup, restore_backup
 from despesas.services.container import Services
 from despesas.services.staging import StagingStore, UploadTooLarge
@@ -50,13 +56,13 @@ WORKBOOK_SUFFIXES = (".xlsx", ".xlsm")
 STAGED_WORKBOOK = "workbook.xlsx"
 STATE_FILE = "estado.json"
 ROW_FORM = "linha"
-_ADVICE = "Feche o Excel e use uma cópia do livro, guardada como .xlsx ou .xlsm."
 _PATH_SEPARATORS = re.compile(r"[\\/]")
+_DIFFERENCE = re.compile(r"Diferença: (-?[0-9.]+,[0-9]{2} €)")
 
-REASON_CHOICES = frozenset({EXCLUDE, "acknowledge", "balance_correction", "accept_difference"})
-AMOUNT_CHOICES = frozenset({"value", "confirm", "balance_correction", "accept_difference"})
+AMOUNT_CHOICES = frozenset({"value", "confirm", "balance_correction"})
 DATE_CHOICES = frozenset({"date", "balance_correction"})
 ACCOUNT_CHOICE = "balance_correction"  # manual adjustments only
+ACCEPT_DIFFERENCE = "accept_difference"  # records the computed difference, takes no amount
 ROW_CHOICES = (*(f"type:{code}" for code in TYPE_CODES), EXCLUDE)
 CHOICE_LABELS = {
     "confirm": "Confirmar",
@@ -156,7 +162,10 @@ class _Migration:
 
 
 def _staging() -> StagingStore:
-    return _services().staging
+    store = _services().staging
+    if store is None:
+        raise RuntimeError("Services.staging is not configured: build_services needs staging_dir.")
+    return store
 
 
 def _resolution_json(item: Resolution) -> dict:
@@ -251,6 +260,14 @@ def describe(item: Resolution) -> str:
     return " ".join(parts)
 
 
+def difference_text(issue: Issue) -> str | None:
+    """The computed difference that `accept_difference` records, as the issue message states it."""
+    if ACCEPT_DIFFERENCE not in issue.options:
+        return None
+    match = _DIFFERENCE.search(issue.message_pt)
+    return match.group(1) if match else None
+
+
 def issue_fields(issue: Issue) -> dict[str, tuple[str, ...]]:
     """Optional inputs of an issue form and the choices each one applies to."""
     fields = {
@@ -261,7 +278,7 @@ def issue_fields(issue: Issue) -> dict[str, tuple[str, ...]]:
             if issue.kind == IssueKind.MANUAL_ADJUSTMENT and ACCOUNT_CHOICE in issue.options
             else ()
         ),
-        "motivo": tuple(o for o in issue.options if o in REASON_CHOICES),
+        "motivo": tuple(o for o in issue.options if o in NEEDS_REASON),
     }
     return {name: choices for name, choices in fields.items() if choices}
 
@@ -300,6 +317,7 @@ def _review_page(
         describe=describe,
         amount_text=amount_text,
         issue_fields=issue_fields,
+        difference_text=difference_text,
     ), status
 
 
@@ -315,9 +333,9 @@ def migration_upload():
         return _upload_page("Escolha o livro Excel (.xlsx ou .xlsm).", 400)
     name = _PATH_SEPARATORS.split(upload.filename)[-1]
     if name.startswith("~$"):
-        return _upload_page(f"{name} é um ficheiro temporário do Excel. {_ADVICE}", 400)
+        return _upload_page(f"{name} é um ficheiro temporário do Excel. {ADVICE}", 400)
     if not name.lower().endswith(WORKBOOK_SUFFIXES):
-        return _upload_page(f"O ficheiro {name} não é um livro .xlsx ou .xlsm. {_ADVICE}", 400)
+        return _upload_page(f"O ficheiro {name} não é um livro .xlsx ou .xlsm. {ADVICE}", 400)
     store = _staging()
     store.purge_expired()
     token = store.new_token()
@@ -368,7 +386,7 @@ def _issue_resolution(issue: Issue, form: Mapping[str, str]) -> tuple[Resolution
         account = form.get("conta", "") or None
         if account is not None and account not in ACCOUNT_LABELS:
             errors["conta"] = "Escolha uma conta da lista."
-    if choice in REASON_CHOICES:
+    if choice in NEEDS_REASON:
         reason = form.get("motivo", "").strip() or None
         if reason is None:
             errors["motivo"] = "Indique o motivo."
@@ -469,12 +487,30 @@ def migration_confirm(token: str):
     except MigrationNotAllowed as error:
         return _review_page(migration, review, status=409, error=str(error))
     _staging().delete(token)
-    sheet_years = sorted(sheet.year for sheet in migration.snapshot.category_sheets)
-    without_sheet = [year for year in result.years if year not in sheet_years]
+    sheet_years = {sheet.year for sheet in migration.snapshot.category_sheets}
     return render_template(
         "migration/done.html",
         result=result,
         file_name=migration.file_name,
-        without_sheet=without_sheet if sheet_years else [],
-        template_year=sheet_years[0] if sheet_years else None,
+        category_sources=category_sources(sheet_years, result.years),
     )
+
+
+def category_sources(
+    sheet_years: Collection[int], years: Sequence[int]
+) -> list[tuple[int, int]]:
+    """(year, copied from) for each migrated year without a Categorias sheet.
+
+    Mirrors `commit._configure_categories`: years before the first sheet copy that sheet's
+    year, later years copy the previous migrated year. Every migrated year is configured.
+    """
+    if not sheet_years:
+        return []
+    first = min(sheet_years)
+    sources: list[tuple[int, int]] = []
+    previous = first
+    for year in sorted(years):
+        if year not in sheet_years:
+            sources.append((year, first if year < first else previous))
+        previous = year
+    return sources

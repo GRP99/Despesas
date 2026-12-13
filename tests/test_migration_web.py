@@ -1,17 +1,24 @@
 from __future__ import annotations
 
+import dataclasses
 import html
 import io
+import json
 import re
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
+from despesas.migration import workbook_reader
 from despesas.web import data as data_module
 from tests.conftest import CSRF_META
 from tests.factories import (
+    SynthRow,
     build_synthetic_workbook,
+    inject_cached_values,
     insert_movement,
+    large_member_zip,
     sample_categories,
     sample_rows_by_year,
 )
@@ -89,6 +96,28 @@ def confirm(client, token: str):
     return post(client, f"/dados/migracao/{token}/confirmar", {"acao": "confirmar"})
 
 
+def upload_token(client, path) -> str:
+    r = upload(client, path.read_bytes(), path.name)
+    assert r.status_code == 302, text(r)
+    return REVIEW_PATH.search(r.headers["Location"]).group(1)
+
+
+def confirm_openings(client, token: str) -> None:
+    for account in ("bank", "cr", "fe", "dp"):
+        r = resolve(client, token, questao=f"opening:{account}", escolha="confirm")
+        assert r.status_code == 302, text(r)
+
+
+def issue_section(page: str, key: str) -> str:
+    start = page.index(f'id="{data_module.anchor(key)}"')
+    return page[start : page.index("</section>", start)]
+
+
+def stored(services, token: str) -> dict[str, dict]:
+    state = services.staging.load_json(token, "estado.json")
+    return {item["issue_key"]: item for item in state["resolutions"]}
+
+
 @pytest.fixture
 def workbook_bytes(tmp_path) -> bytes:
     path = build_synthetic_workbook(
@@ -144,6 +173,32 @@ def test_workbook_over_limit_is_refused(client, services, monkeypatch):
     assert token_dirs(services) == []
 
 
+def test_workbook_over_uncompressed_limit_is_refused(client, services):
+    data = large_member_zip(100_000_001)
+    assert len(data) < 1_000_000
+    r = upload(client, data, "bomba.xlsx")
+    assert r.status_code == 400
+    assert "O livro é demasiado grande depois de descomprimido. Limite: 100 MB." in text(r)
+    assert token_dirs(services) == []
+    assert record_counts(services) == (0, 0, 0)
+
+
+def test_review_reread_respects_the_uncompressed_limit(client, uploaded, monkeypatch):
+    monkeypatch.setattr(workbook_reader, "ARCHIVE_MAX_BYTES", 1_000)
+    r = client.get(f"/dados/migracao/{uploaded}")
+    assert r.status_code == 404 and "A migração expirou ou não existe" in text(r)
+
+
+def test_missing_staging_store_raises_a_clear_error(app):
+    services = app.extensions["services"]
+    app.extensions["services"] = dataclasses.replace(services, staging=None)
+    try:
+        with app.test_request_context(), pytest.raises(RuntimeError, match="staging"):
+            data_module._staging()
+    finally:
+        app.extensions["services"] = services
+
+
 def test_request_over_max_content_length_gets_portuguese_413(app, client):
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
     r = upload(client, b"x" * (3 * 1024 * 1024), "grande.xlsx")
@@ -191,9 +246,9 @@ def test_resolving_all_issues_enables_confirm_and_migrates(client, uploaded, ser
     assert "Migração concluída" in done
     assert "8 movimentos" in done and "4 ajustes" in done and "1 linha excluída" in done
     assert "2022, 2023, 2025, 2027" in done
-    assert (
-        "Os anos sem folha Categorias receberam a configuração de categorias de 2025." in done
-    )
+    for year in (2022, 2023, 2027):
+        assert f"{year}: categorias copiadas de 2025" in done
+    assert "2025: categorias copiadas" not in done
     assert record_counts(services) == (8, 4, 1)
     file_name = services.db.conn.execute("select file_name from import_batches").fetchone()[0]
     assert file_name == FILE_NAME
@@ -211,7 +266,88 @@ def test_done_page_omits_categories_sentence_when_every_year_has_a_sheet(
         assert r.status_code == 302
     done = text(confirm(client, token))
     assert "Migração concluída" in done and "2025" in done
-    assert "Os anos sem folha Categorias" not in done
+    assert "Anos sem folha Categorias" not in done and "categorias copiadas" not in done
+
+
+def test_done_page_names_the_categories_source_of_each_year_without_sheet(
+    client, services, tmp_path
+):
+    rows = {y: [SynthRow(date(y, 1, 5), "Compra", Decimal(-10), "dbc")] for y in range(2022, 2027)}
+    cats = sample_categories()[2025]
+    path = build_synthetic_workbook(
+        tmp_path / "anos.xlsx", rows, categories={2023: cats, 2025: cats}
+    )
+    token = upload_token(client, path)
+    confirm_openings(client, token)
+    done = text(confirm(client, token))
+    assert "Migração concluída" in done and "2022, 2023, 2024, 2025, 2026" in done
+    assert "Anos sem folha Categorias:" in done
+    assert "2022: categorias copiadas de 2023" in done
+    assert "2024: categorias copiadas de 2023" in done
+    assert "2026: categorias copiadas de 2025" in done
+    assert "2023: categorias copiadas" not in done and "2025: categorias copiadas" not in done
+
+
+@pytest.fixture
+def discrepancy_workbook(tmp_path):
+    """2025 only. Excel shows 0,00 € bank expenses in January (migration: -7,50 €)
+    and a February bank balance of 1.950,00 € (migration: 1.892,50 €)."""
+    rows = {2025: sample_rows_by_year()[2025]}
+    path = build_synthetic_workbook(
+        tmp_path / "diferencas.xlsx", rows, categories=sample_categories()
+    )
+    inject_cached_values(path, {("2025", "E3"): Decimal(900), ("2025", "E11"): Decimal(1950)})
+    return path
+
+
+def test_balance_discrepancy_forms_and_accepted_difference(
+    client, services, discrepancy_workbook
+):
+    balance, flow = "diff:2025-02:accumulated_bank", "diff:2025-01:expense_bank"
+    token = upload_token(client, discrepancy_workbook)
+    confirm_openings(client, token)
+    page = text(client.get(f"/dados/migracao/{token}"))
+    section = issue_section(page, balance)
+    assert "Diferença: 57,50 €." in section
+    assert "Aceitar a diferença regista a diferença calculada: 57,50 €." in section
+    assert '<label data-choices="balance_correction">Valor (€), opcional' in section
+    assert '<label data-choices="balance_correction">Data, opcional' in section
+    section = issue_section(page, flow)
+    assert "Aceitar a diferença regista a diferença calculada: 7,50 €." in section
+    assert 'name="valor"' not in section and 'name="data"' not in section
+    assert 'data-choices="accept_difference">Motivo' in section
+
+    outside = {"questao": balance, "escolha": "balance_correction", "motivo": "Juros"}
+    assert resolve(client, token, **outside, valor="57,50", data="05/03/2025").status_code == 302
+    page = text(client.get(f"/dados/migracao/{token}"))
+    assert "A data da correção tem de estar em 02/2025." in issue_section(page, balance)
+    assert resolve(client, token, **outside, valor="57,50", data="10/02/2025").status_code == 302
+    assert stored(services, token)[balance] == {
+        "issue_key": balance,
+        "choice": "balance_correction",
+        "value": None,
+        "reason": "Juros",
+        "effective_date": "2025-02-10",
+        "cents": 5750,
+    }
+    section = issue_section(text(client.get(f"/dados/migracao/{token}")), balance)
+    assert "Resolvida." in section
+    assert "Valor: 57,50 €. Data: 10/02/2025. Motivo: Juros" in section
+
+    accept = {"escolha": "accept_difference", "motivo": "Erro do Excel", "valor": "1,00"}
+    assert resolve(client, token, questao=balance, **accept).status_code == 302
+    assert resolve(client, token, questao=flow, **accept).status_code == 302
+    assert stored(services, token)[balance]["cents"] is None
+    section = issue_section(text(client.get(f"/dados/migracao/{token}")), balance)
+    assert "Decisão: Aceitar a diferença. Motivo: Erro do Excel" in section
+    assert "Valor: 1,00 €" not in section
+
+    assert confirm(client, token).status_code == 200
+    raw = services.db.conn.execute("select result_json from import_batches").fetchone()[0]
+    accepted = {(a["row"], a["month"]): a["cents"] for a in json.loads(raw)["accepted"]}
+    assert accepted == {("accumulated_bank", 2): 5750, ("expense_bank", 1): 750}
+    kinds = services.db.conn.execute("select kind from adjustments").fetchall()
+    assert [k for (k,) in kinds] == ["opening"] * 4
 
 
 def test_invalid_inputs_rerender_with_field_error_and_save_nothing(client, uploaded, services):

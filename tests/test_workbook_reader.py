@@ -10,6 +10,7 @@ import openpyxl
 import pytest
 
 from despesas.domain.movement_types import Account
+from despesas.migration import workbook_reader
 from despesas.migration.report_sheets import ValueKey
 from despesas.migration.workbook_reader import (
     CategorySheet,
@@ -18,6 +19,7 @@ from despesas.migration.workbook_reader import (
     SourceCategory,
     SourceRow,
     WorkbookError,
+    check_archive_size,
     read_workbook,
     read_workbook_bytes,
 )
@@ -28,6 +30,7 @@ from tests.factories import (
     build_expected_workbook,
     build_synthetic_workbook,
     inject_cached_values,
+    large_member_zip,
     sample_categories,
     sample_rows_by_year,
 )
@@ -260,6 +263,22 @@ def test_permission_error_is_reported_in_portuguese(synth, monkeypatch):
 
 def test_read_workbook_bytes_returns_the_file_bytes(synth):
     assert read_workbook_bytes(synth) == synth.read_bytes()
+
+
+def test_archive_over_uncompressed_limit_is_refused():
+    data = large_member_zip(2_000_001)
+    assert len(data) < 100_000
+    with pytest.raises(WorkbookError, match="demasiado grande depois de descomprimido") as info:
+        check_archive_size(data, 2_000_000)
+    assert "Limite: 2 MB." in str(info.value)
+    check_archive_size(data, 2_000_001)
+
+
+def test_read_workbook_bytes_applies_the_archive_limit(synth, monkeypatch):
+    assert workbook_reader.ARCHIVE_MAX_BYTES == 100_000_000
+    monkeypatch.setattr(workbook_reader, "ARCHIVE_MAX_BYTES", 1_000)
+    with pytest.raises(WorkbookError, match="demasiado grande depois de descomprimido"):
+        read_workbook(synth)
 
 
 def test_reading_does_not_change_file_or_directory(synth):

@@ -131,7 +131,7 @@ class MigrationReview:
 
 TYPE_CODES: tuple[str, ...] = tuple(kind.value for kind in MovementType)
 EXCLUDE = "exclude"
-_NEEDS_REASON = frozenset({EXCLUDE, "acknowledge", "balance_correction", "accept_difference"})
+NEEDS_REASON = frozenset({EXCLUDE, "acknowledge", "balance_correction", "accept_difference"})
 _IDENTITY_CUTOFF = 0.8
 _SECTIONS: tuple[Section, ...] = ("expenses", "income")
 _SECTION_PT: Mapping[Section, str] = {"expenses": "despesas", "income": "receitas"}
@@ -224,7 +224,7 @@ class _Issues:
         found = self.resolutions.get(issue.key)
         if found is None or found.choice not in issue.options:
             return None
-        if found.choice in _NEEDS_REASON and not (found.reason and found.reason.strip()):
+        if found.choice in NEEDS_REASON and not (found.reason and found.reason.strip()):
             return None
         if found.choice == "date" and not _valid_date(found.effective_date):
             return None

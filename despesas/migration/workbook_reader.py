@@ -47,7 +47,8 @@ MOVEMENT_HEADERS: Mapping[str, str] = {
 _REQUIRED_COLUMNS = {"date": "Data", "description": "Descrição", "amount": "Valor", "type": "Tipo"}
 _HEADER_ROW = 2
 _OLE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-_ADVICE = "Feche o Excel e use uma cópia do livro, guardada como .xlsx ou .xlsm."
+ARCHIVE_MAX_BYTES = 100_000_000  # sum of uncompressed member sizes
+ADVICE = "Feche o Excel e use uma cópia do livro, guardada como .xlsx ou .xlsm."
 _MOVEMENT_CELL = re.compile(r"'?[0-9]{4}_Movimentos'?!\$?[A-Za-z]{1,3}\$?[0-9]+")
 _ACCOUNTS: Mapping[str, Account] = {
     "accumulated_bank": Account.BANK,
@@ -130,24 +131,39 @@ class WorkbookSnapshot:
 
 def read_workbook_bytes(path: Path) -> bytes:
     if path.name.startswith("~$"):
-        raise WorkbookError(f"{path.name} é um ficheiro temporário do Excel. {_ADVICE}")
+        raise WorkbookError(f"{path.name} é um ficheiro temporário do Excel. {ADVICE}")
     if path.suffix.lower() == ".xls":
-        raise WorkbookError(f"O formato .xls não é suportado. {_ADVICE}")
+        raise WorkbookError(f"O formato .xls não é suportado. {ADVICE}")
     try:
         data = path.read_bytes()
     except PermissionError as exc:
         raise WorkbookError(
-            f"Sem permissão para ler {path.name}. O livro pode estar aberto no Excel. {_ADVICE}"
+            f"Sem permissão para ler {path.name}. O livro pode estar aberto no Excel. {ADVICE}"
         ) from exc
     except OSError as exc:
-        raise WorkbookError(f"Não foi possível ler {path.name}. {_ADVICE}") from exc
+        raise WorkbookError(f"Não foi possível ler {path.name}. {ADVICE}") from exc
     if data.startswith(_OLE_SIGNATURE):
-        raise WorkbookError(f"{path.name} está cifrado ou protegido por palavra-passe. {_ADVICE}")
+        raise WorkbookError(f"{path.name} está cifrado ou protegido por palavra-passe. {ADVICE}")
     if not zipfile.is_zipfile(io.BytesIO(data)):
         raise WorkbookError(
-            f"{path.name} não é um livro Excel válido ou está danificado. {_ADVICE}"
+            f"{path.name} não é um livro Excel válido ou está danificado. {ADVICE}"
         )
+    check_archive_size(data, ARCHIVE_MAX_BYTES)
     return data
+
+
+def check_archive_size(data: bytes, limit: int) -> None:
+    """Refuse an archive whose members add up to more than limit bytes once uncompressed."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            total = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile as exc:
+        raise WorkbookError(f"O livro não é válido ou está danificado. {ADVICE}") from exc
+    if total > limit:
+        raise WorkbookError(
+            "O livro é demasiado grande depois de descomprimido."
+            f" Limite: {limit // 1_000_000} MB."
+        )
 
 
 def read_workbook(path: Path) -> WorkbookSnapshot:
@@ -176,7 +192,7 @@ def _load(data: bytes, name: str, *, data_only: bool) -> openpyxl.Workbook:
             )
     except Exception as exc:  # any parser failure means an unreadable file
         raise WorkbookError(
-            f"{name} não é um livro Excel válido ou está danificado. {_ADVICE}"
+            f"{name} não é um livro Excel válido ou está danificado. {ADVICE}"
         ) from exc
 
 
