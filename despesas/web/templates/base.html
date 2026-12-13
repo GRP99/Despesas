@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Despesas{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="top">
+        <div><a class="brand" href="/">Despesas</a><span class="local">Finanças pessoais no seu computador</span></div>
+        <div class="heading">
+          <form action="/ir" method="get" class="year-selector">
+            <label>Ano / Geral
+              <select name="valor" data-auto-submit>
+                {%- for y in years %}
+                <option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>
+                {%- endfor %}
+                <option value="geral"{% if request.path == "/geral" %} selected{% endif %}>Geral</option>
+              </select>
+            </label>
+            <noscript><button type="submit">Abrir</button></noscript>
+          </form>
+          <a class="button" href="/dados">Dados e cópias</a>
+        </div>
+      </div>
+      {%- if year %}
+      <nav aria-label="Áreas da aplicação">
+        {%- for name, label in tabs %}
+        <a href="/ano/{{ year }}/{{ name }}"{% if name == active_tab %} aria-current="page"{% endif %}>{{ label }}</a>
+        {%- endfor %}
+      </nav>
+      {%- endif %}
+    </header>
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

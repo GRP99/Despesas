@@ -147,15 +147,15 @@ def test_annual_and_general_investido_follow_their_own_signs(services):
     assert services.reports.general().columns[0].invested == 30000
 
 
-def test_annual_and_general_do_not_write(services, db):
+def test_annual_and_general_do_not_write(services):
     _add(services, "2024-04-01", -100, MovementType.DBC)
-    before = db.conn.total_changes
+    before = services.db.conn.total_changes
 
     services.reports.annual(2030)
     services.reports.general()
     services.reports.adjustments_for(2030)
 
-    assert db.conn.total_changes == before
+    assert services.db.conn.total_changes == before
     assert services.years.selectable(date(2026, 6, 15)) == [2026, 2024]
 
 

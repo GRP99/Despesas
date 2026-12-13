@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import re
+
+import pytest
+
+EVIL_ORIGIN = "http://evil.example"
+
+
+def _add_post_rule(app):
+    app.add_url_rule("/teste-post", "teste_post", lambda: "feito", methods=["POST"])
+
+
+def test_root_redirects_to_current_year(client):
+    r = client.get("/")
+    assert (r.status_code, r.headers["Location"].endswith("/ano/2026")) == (302, True)
+
+
+def test_year_index_defaults_to_resumo(client):
+    assert client.get("/ano/2026").headers["Location"].endswith("/ano/2026/resumo")
+
+
+@pytest.mark.parametrize("path", ["/ano/1800", "/ano/2101", "/ano/abc"])
+def test_invalid_year_is_404(client, path):
+    assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/ano/1990", "/ano/2100"])
+def test_year_range_limits_are_accepted(client, path):
+    assert client.get(path).status_code == 302
+
+
+def test_year_index_restores_remembered_tab(app, client):
+    @app.get("/teste-separador")
+    def remember():
+        from despesas.web.app import remember_tab
+
+        remember_tab("movimentos")
+        return "ok"
+
+    client.get("/teste-separador")
+    assert client.get("/ano/2025").headers["Location"].endswith("/ano/2025/movimentos")
+
+
+def test_health(client):
+    r = client.get("/saude")
+    assert (r.status_code, r.text) == (200, "ok")
+
+
+def test_unknown_host_is_rejected(client):
+    assert client.get("/saude", headers={"Host": "evil.example"}).status_code == 400
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:8765", "localhost:8765"])
+def test_local_hosts_are_accepted(client, host):
+    assert client.get("/saude", headers={"Host": host}).status_code == 200
+
+
+def test_local_host_on_other_port_is_rejected(client):
+    assert client.get("/saude", headers={"Host": "127.0.0.1:9999"}).status_code == 400
+
+
+def test_foreign_origin_post_is_forbidden(app, csrf_post):
+    _add_post_rule(app)
+    client = app.test_client()
+    assert csrf_post(client, "/teste-post", headers={"Origin": EVIL_ORIGIN}).status_code == 403
+    local = csrf_post(client, "/teste-post", headers={"Origin": "http://127.0.0.1:8765"})
+    assert (local.status_code, local.text) == (200, "feito")
+
+
+def test_post_without_csrf_token_is_400_with_portuguese_message(app, csrf_post):
+    _add_post_rule(app)
+    client = app.test_client()
+    r = client.post("/teste-post", data={"x": "1"})
+    assert r.status_code == 400
+    assert "A sessão expirou ou o pedido não é válido" in r.text
+    assert csrf_post(client, "/teste-post", {"x": "1"}).text == "feito"
+
+
+def test_security_headers(client):
+    headers = client.get("/saude").headers
+    assert headers["Content-Security-Policy"] == "default-src 'self'; frame-ancestors 'none'"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Referrer-Policy"] == "no-referrer"
+    assert headers["Cache-Control"] == "no-store"
+
+
+def test_app_config(app):
+    assert len(app.config["SECRET_KEY"]) >= 32
+    assert app.config["SESSION_COOKIE_SAMESITE"] == "Strict"
+    assert app.config["MAX_CONTENT_LENGTH"] == 50 * 1024 * 1024
+    assert app.config["MAX_FORM_PARTS"] == 100000
+    assert app.config["TESTING"] is True
+
+
+def test_base_template_has_no_external_resources(client):
+    assert not re.search(r'(src|href)="https?://', client.get("/dados").text)
+
+
+def test_templates_have_no_inline_style_or_script(client):
+    html = client.get("/dados").text
+    assert not re.search(r"\sstyle=|\son[a-z]+=|<script>|<style", html)
+    assert '<script src="/static/app.js" defer></script>' in html
+
+
+@pytest.mark.parametrize("asset", ["app.css", "app.js"])
+def test_static_assets_are_served(client, asset):
+    with client.get(f"/static/{asset}") as r:
+        assert r.status_code == 200
+
+
+def test_data_page_shows_database_path(client, app):
+    html = client.get("/dados").text
+    assert str(app.extensions["services"].db.path) in html
+    assert 'href="/dados"' in html and "Dados e cópias" in html
+
+
+def test_year_selector_lists_years_and_geral(client):
+    html = client.get("/dados").text
+    assert '<form action="/ir" method="get"' in html
+    assert '<option value="2026">2026</option>' in html
+    assert '<option value="geral">Geral</option>' in html
+    assert "<noscript>" in html
+
+
+def test_tabs_mark_the_active_tab_when_a_year_is_selected(app, client):
+    @app.get("/ano/<year:year>/teste")
+    def tab_page(year):
+        from flask import render_template_string
+
+        from despesas.web.app import remember_tab
+
+        remember_tab("categorias")
+        return render_template_string('{% extends "base.html" %}')
+
+    html = client.get("/ano/2026/teste").text
+    assert '<option value="2026" selected>2026</option>' in html
+    assert '<a href="/ano/2026/categorias" aria-current="page">Categorias</a>' in html
+    assert '<a href="/ano/2026/movimentos">Movimentos</a>' in html
+    assert 'href="/ano/2026/resumo"' in html and 'href="/ano/2026/importar"' in html
+
+
+def test_tabs_are_hidden_without_a_year(client):
+    assert 'href="/ano/2026/resumo"' not in client.get("/dados").text
+
+
+def test_year_selector_redirects(client):
+    assert client.get("/ir?valor=geral").headers["Location"].endswith("/geral")
+
+
+@pytest.mark.parametrize(
+    "value, target",
+    [("2025", "/ano/2025"), ("1800", "/"), ("abc", "/"), ("", "/")],
+)
+def test_year_selector_targets(client, value, target):
+    r = client.get(f"/ir?valor={value}")
+    assert (r.status_code, r.headers["Location"]) == (302, target)
+
+
+def test_year_selector_without_value_goes_home(client):
+    assert client.get("/ir").headers["Location"] == "/"

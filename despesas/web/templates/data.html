@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Dados e cópias | Despesas{% endblock %}
+{% block content %}
+<h1>Dados e cópias</h1>
+<p class="hint">Todos os dados ficam num único ficheiro SQLite neste computador.</p>
+<div class="panel pad">
+  <h2>Base de dados</h2>
+  <p>Ficheiro: <code>{{ db_path }}</code></p>
+</div>
+{% endblock %}

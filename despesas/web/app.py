@@ -1,0 +1,104 @@
+"""Flask application factory, year routing and navigation."""
+
+from __future__ import annotations
+
+import secrets
+import weakref
+from collections.abc import Callable
+from datetime import date
+
+from flask import Flask, g, redirect, render_template, request, session
+from werkzeug.routing import BaseConverter, ValidationError
+
+from despesas.config import AppConfig
+from despesas.domain.money import MAX_YEAR, MIN_YEAR
+from despesas.services.container import build_services
+from despesas.storage.database import Database
+from despesas.web.security import init_security
+
+TABS = (
+    ("movimentos", "Movimentos"),
+    ("resumo", "Resumo anual"),
+    ("categorias", "Categorias"),
+    ("importar", "Importar"),
+)
+TAB_NAMES = frozenset(name for name, _ in TABS)
+DEFAULT_TAB = "resumo"
+
+
+class YearConverter(BaseConverter):
+    regex = r"\d{4}"
+
+    def to_python(self, value: str) -> int:
+        year = int(value)
+        if not MIN_YEAR <= year <= MAX_YEAR:
+            raise ValidationError()
+        return year
+
+    def to_url(self, value: int) -> str:
+        return str(value)
+
+
+def remember_tab(name: str) -> None:
+    """Store the last tab in the signed session and mark it active for this request."""
+    if name not in TAB_NAMES:
+        raise ValueError(f"Unknown tab: {name}")
+    session["tab"] = name
+    g.active_tab = name
+
+
+def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> Flask:
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=secrets.token_hex(32),
+        SESSION_COOKIE_SAMESITE="Strict",
+        MAX_CONTENT_LENGTH=50 * 1024 * 1024,
+        MAX_FORM_PARTS=100_000,
+        TESTING=config.testing,
+    )
+    app.url_map.converters["year"] = YearConverter
+
+    services = build_services(Database.open(config.db_path), clock)
+    app.extensions["services"] = services
+    weakref.finalize(app, services.db.close)
+
+    init_security(app, config.port)
+
+    @app.context_processor
+    def navigation():
+        view_args = request.view_args or {}
+        return {
+            "years": services.years.selectable(clock()),
+            "year": view_args.get("year"),
+            "active_tab": g.get("active_tab"),
+            "tabs": TABS,
+            "db_path": services.db.path,
+        }
+
+    @app.get("/")
+    def index():
+        return redirect(f"/ano/{clock().year}")
+
+    @app.get("/ano/<year:year>")
+    def year_index(year: int):
+        tab = session.get("tab")
+        return redirect(f"/ano/{year}/{tab if tab in TAB_NAMES else DEFAULT_TAB}")
+
+    @app.get("/ir")
+    def go():
+        value = request.args.get("valor", "")
+        if value == "geral":
+            return redirect("/geral")
+        if value.isascii() and value.isdigit() and MIN_YEAR <= int(value) <= MAX_YEAR:
+            return redirect(f"/ano/{int(value)}")
+        return redirect("/")
+
+    @app.get("/dados")
+    def data():
+        return render_template("data.html")
+
+    @app.get("/saude")
+    def health():
+        return "ok", 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+    return app
