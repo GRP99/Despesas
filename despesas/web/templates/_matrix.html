@@ -1,0 +1,47 @@
+{#- Shared markup for the report matrices. -#}
+
+{% macro region(label) -%}
+<div role="region" aria-label="{{ label }}" tabindex="0" class="scroll">
+  {{ caller() }}
+</div>
+{%- endmacro %}
+
+{% macro head(first, columns) -%}
+<thead>
+  <tr>
+    <th scope="col">{{ first }}</th>
+    {%- for column in columns %}
+    <th scope="col">{{ column }}</th>
+    {%- endfor %}
+  </tr>
+</thead>
+{%- endmacro %}
+
+{% macro money_cell(cents) -%}
+{%- if cents is none -%}
+<td></td>
+{%- else -%}
+{%- set negative = cents|neg -%}
+<td class="money{{ ' ' ~ negative if negative }}">{{ cents|eur }}</td>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro row(label, cells, strong=false) -%}
+<tr{% if strong %} class="total-row"{% endif %}>
+  <th scope="row">{{ label }}</th>
+  {%- for cents in cells %}
+  {{ money_cell(cents) }}
+  {%- endfor %}
+</tr>
+{%- endmacro %}
+
+{% macro months_row(label, months, strong=false) -%}
+{{ row(label, months + (months|sum,), strong) }}
+{%- endmacro %}
+
+{% macro group_header(label, span) -%}
+<tr class="group-row">
+  <th scope="rowgroup">{{ label }}</th>
+  <td colspan="{{ span }}"></td>
+</tr>
+{%- endmacro %}

@@ -99,6 +99,15 @@ tbody tr:hover { background: #f5f9fc; }
 th a { color: inherit; }
 .actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 td.actions { white-space: nowrap; }
+.scroll { overflow: auto; max-height: 70vh; }
+.matrix th, .matrix td { padding: 10px 14px; white-space: nowrap; }
+.matrix thead th { position: sticky; top: 0; z-index: 2; text-align: right; }
+.matrix tbody th { position: sticky; left: 0; z-index: 1; min-width: 220px; background: white; color: var(--ink); font-weight: 400; border-top: 1px solid #e2e9ef; }
+.matrix thead th:first-child { left: 0; z-index: 3; text-align: left; }
+.matrix .total-row th, .matrix .total-row td { background: #e8f3f1; font-weight: 650; }
+.matrix .group-row th { font-weight: 650; }
+.matrix .group-row th, .matrix .group-row td { background: #f5f8fb; }
+.section-title { margin-top: 36px; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 14px 20px; border-top: 1px solid var(--line); font-size: 14px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
 .form-grid .wide { grid-column: 1 / -1; }

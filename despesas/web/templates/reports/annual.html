@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% import "_matrix.html" as matrix %}
+{% block title %}Resumo anual {{ year }} | Despesas{% endblock %}
+{% block content %}
+<h1>Resumo anual de {{ year }}</h1>
+<p class="hint">Os meses mostram rendimentos, despesas e lucro do mês. O acumulado e os produtos mostram o saldo no fim de cada mês.</p>
+
+<div class="panel">
+  {% call matrix.region("Resumo anual de " ~ year ~ ", deslocar horizontalmente") %}
+  <table class="matrix">
+    {{ matrix.head("Indicador", ("Abertura",) + months + ("Total / Fecho",)) }}
+    <tbody>
+      {%- for row in rows %}
+      {{ matrix.row(row.label, row.cells, row.total) }}
+      {%- endfor %}
+    </tbody>
+  </table>
+  {% endcall %}
+</div>
+<p class="caption">Fluxo no banco: negativo quando o dinheiro vai para produtos</p>
+
+<h2 class="section-title">Saldos iniciais e correções</h2>
+{%- if adjustments %}
+<div class="panel">
+  {% call matrix.region("Saldos iniciais e correções de " ~ year) %}
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Data</th>
+        <th scope="col">Conta</th>
+        <th scope="col" class="money">Valor</th>
+        <th scope="col">Tipo</th>
+        <th scope="col">Motivo</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for adjustment in adjustments %}
+      <tr>
+        <td>{{ adjustment.date|pt_date }}</td>
+        <td>{{ accounts[adjustment.account] }}</td>
+        {{ matrix.money_cell(adjustment.cents) }}
+        <td>{{ kinds[adjustment.kind] }}</td>
+        <td>{{ adjustment.reason }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {% endcall %}
+</div>
+{%- else %}
+<p>Sem saldos iniciais nem correções neste ano</p>
+{%- endif %}
+{% endblock %}

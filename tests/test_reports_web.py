@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+import re
+from datetime import date
+from html.parser import HTMLParser
+
+from despesas.domain.movement_types import Account, MovementType
+from despesas.storage.adjustments import NewAdjustment
+from tests.factories import draft
+
+MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+COLUMN_HEADER = re.compile(r'<th scope="col"[^>]*>([^<]*)</th>')
+BANK_FLOW_CAPTION = "Fluxo no banco: negativo quando o dinheiro vai para produtos"
+PRODUCT_CHANGE_CAPTION = "Variação dos produtos: positivo quando se investe"
+
+
+class _Rows(HTMLParser):
+    """Collects every table row: its tbody id, its row header and its other cell texts."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[dict] = []
+        self._block: str | None = None
+        self._row: dict | None = None
+        self._cell: list[str] | None = None
+        self._row_header = False
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "tbody":
+            self._block = values.get("id")
+        elif tag == "tr":
+            self._row = {"block": self._block, "header": None, "cells": []}
+        elif tag in ("td", "th") and self._row is not None:
+            self._cell = []
+            self._row_header = tag == "th" and values.get("scope") == "row"
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self._cell is not None:
+            text = " ".join("".join(self._cell).split())
+            if self._row_header and self._row["header"] is None:
+                self._row["header"] = text
+            else:
+                self._row["cells"].append(text)
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            self.rows.append(self._row)
+            self._row = None
+        elif tag == "tbody":
+            self._block = None
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell.append(data)
+
+
+def _rows(html: str) -> list[dict]:
+    parser = _Rows()
+    parser.feed(html)
+    return parser.rows
+
+
+def row_headers(html: str) -> list[str]:
+    return [row["header"] for row in _rows(html) if row["header"] is not None]
+
+
+def row_cells(html: str, label: str) -> list[str]:
+    return next(row["cells"] for row in _rows(html) if row["header"] == label)
+
+
+def block_totals(html: str) -> dict[str, dict[str, str]]:
+    blocks: dict[str, dict[str, str]] = {}
+    for row in _rows(html):
+        if row["block"] and row["header"] is not None:
+            blocks.setdefault(row["block"], {})[row["header"]] = row["cells"][-1]
+    return blocks
+
+
+def _add(services, iso_date: str, cents: int, kind: MovementType, category_id=None) -> int:
+    return services.movements.create(
+        draft(date=date.fromisoformat(iso_date), cents=cents, type=kind, category_id=category_id)
+    )
+
+
+def _adjust(services, iso_date, account, cents, kind, reason="Teste") -> int:
+    return services.adjustments.add(
+        NewAdjustment(date.fromisoformat(iso_date), account, cents, kind, reason, "manual")
+    )
+
+
+def _category(services, year: int, name: str) -> int:
+    services.categories.ensure_year(year)
+    return next(
+        c.category_id for c in services.categories.available_for_entry(year) if c.name == name
+    )
+
+
+def test_annual_closing_column_is_december_not_sum(client, services):
+    _add(services, "2026-03-10", 10000, MovementType.RBC)
+    _add(services, "2026-07-02", -2000, MovementType.DBC)
+    html = client.get("/ano/2026/resumo").text
+
+    bank = row_cells(html, "Acumulado · Banco")
+    assert bank[1:3] == ["0,00 €", "0,00 €"]
+    assert bank[3] == "100,00 €" and bank[7] == "80,00 €"
+    assert bank[12] == "80,00 €" and bank[-1] == "80,00 €"
+    assert row_cells(html, "Rendimentos · Banco")[-1] == "100,00 €"
+    assert row_cells(html, "Despesas · Banco")[-1] == "-20,00 €"
+    assert row_cells(html, "Lucro")[-1] == "80,00 €"
+    assert row_cells(html, "Património total")[-1] == "80,00 €"
+
+
+def test_annual_shows_opening_column_and_corrections(client, services):
+    _adjust(services, "2025-12-31", Account.BANK, 10000, "opening", "Saldo de abertura")
+    _adjust(services, "2026-05-10", Account.DP, -2500, "correction", "Juros capitalizados")
+    _adjust(services, "2026-12-31", Account.CR, 500, "opening", "Abertura de 2027")
+    html = client.get("/ano/2026/resumo").text
+
+    assert row_cells(html, "Acumulado · Banco")[0] == "100,00 €"
+    assert row_cells(html, "Acumulado · Total")[0] == "100,00 €"
+    assert row_cells(html, "Património total")[0] == "100,00 €"
+    assert row_cells(html, "Rendimentos · Banco")[0] == ""
+    assert row_cells(html, "Investido")[0] == ""
+    deposits = row_cells(html, "Depósitos a prazo")
+    assert deposits[0] == "0,00 €"
+    assert deposits[5] == "-25,00 €" and deposits[-1] == "-25,00 €"
+    assert row_cells(html, "Investimentos")[-1] == "-25,00 €"
+
+    assert "Saldos iniciais e correções" in html
+    listed = [row["cells"] for row in _rows(html) if row["header"] is None]
+    opening = ["31/12/2025", "Banco", "100,00 €", "Saldo inicial", "Saldo de abertura"]
+    correction = [
+        "10/05/2026", "Depósitos a prazo", "-25,00 €", "Correção", "Juros capitalizados"
+    ]
+    assert opening in listed and correction in listed
+    assert ["31/12/2026", "Cr/Car", "5,00 €", "Saldo inicial", "Abertura de 2027"] in listed
+    assert "Sem saldos iniciais nem correções neste ano" not in html
+
+
+def test_annual_without_adjustments_says_so(client):
+    assert "Sem saldos iniciais nem correções neste ano" in client.get("/ano/2026/resumo").text
+
+
+def test_annual_page_has_twelve_months_and_total_header(client):
+    html = client.get("/ano/2026/resumo").text
+    assert COLUMN_HEADER.findall(html)[:15] == ["Indicador", "Abertura", *MONTHS, "Total / Fecho"]
+    assert row_headers(html) == [
+        "Rendimentos · Banco", "Rendimentos · Cr/Car", "Rendimentos · Total",
+        "Despesas · Banco", "Despesas · Cr/Car", "Despesas · Total",
+        "Investido", "Lucro",
+        "Acumulado · Banco", "Acumulado · Cr/Car", "Acumulado · Total",
+        "Fundo de emergência", "Depósitos a prazo", "Certificados", "Plano de investimento",
+        "Investimentos", "Património total",
+    ]
+    assert all(len(row_cells(html, label)) == 14 for label in row_headers(html))
+
+
+def test_geral_has_exactly_eight_indicator_rows(client, services):
+    _add(services, "2025-04-01", -1000, MovementType.DBC)
+    html = client.get("/geral").text
+    labels = row_headers(html)
+    assert labels == [
+        "Rendimentos", "Despesas", "Investido", "Lucro",
+        "Fundo de emergência", "Depósitos a prazo", "Certificados", "Plano de investimento",
+    ]
+    assert COLUMN_HEADER.findall(html) == ["Indicador", "2026", "2025"]
+    assert row_cells(html, "Despesas") == ["0,00 €", "-10,00 €"]
+
+
+def test_geral_without_movements_shows_empty_state(client):
+    html = client.get("/geral").text
+    assert "Ainda não há movimentos" in html
+    assert row_headers(html) == []
+
+
+def test_investido_signs_and_captions(client, services):
+    _add(services, "2026-02-01", -30000, MovementType.FE)
+    annual, geral = client.get("/ano/2026/resumo").text, client.get("/geral").text
+    assert row_cells(annual, "Investido")[-1] == "-300,00 €"
+    assert row_cells(geral, "Investido")[0] == "300,00 €"
+    assert f'<p class="caption">{BANK_FLOW_CAPTION}</p>' in annual
+    assert f'<p class="caption">{PRODUCT_CHANGE_CAPTION}</p>' in geral
+    assert row_cells(annual, "Fundo de emergência")[-1] == "300,00 €"
+    assert row_cells(geral, "Fundo de emergência")[0] == "300,00 €"
+
+
+def test_negative_values_keep_sign_and_get_a_class(client, services):
+    _add(services, "2026-02-01", -30000, MovementType.FE)
+    html = client.get("/ano/2026/resumo").text
+    assert '<td class="money negative">-300,00 €</td>' in html
+    assert '<td class="money">300,00 €</td>' in html
+    assert "+300,00 €" not in html
+
+
+def test_category_page_shows_net_row_and_type_totals(client, services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    _add(services, "2026-03-05", -10000, MovementType.DBC, rent)
+    _add(services, "2026-03-20", 2000, MovementType.RBC, rent)
+    html = client.get("/ano/2026/categorias").text
+
+    assert row_cells(html, "Renda / Prestação")[2] == "-80,00 €"
+    assert row_cells(html, "Renda / Prestação")[-1] == "-80,00 €"
+    assert row_cells(html, "Casa (líquido)")[-1] == "-80,00 €"
+    assert block_totals(html)["total-financeiro"] == {
+        "Despesas": "-100,00 €", "Rendimentos": "20,00 €", "Lucro": "-80,00 €"
+    }
+    assert COLUMN_HEADER.findall(html)[:14] == ["Categoria", *MONTHS, "Total / Fecho"]
+
+
+def test_category_page_shows_three_total_blocks(client, services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    salary = _category(services, 2026, "Salários")
+    _add(services, "2026-01-05", -10000, MovementType.DBC, rent)
+    _add(services, "2026-01-06", 2000, MovementType.RBC, rent)
+    _add(services, "2026-01-25", 30000, MovementType.RBC, salary)
+    _add(services, "2026-02-01", -500, MovementType.DBC)
+    _add(services, "2026-02-02", 900, MovementType.RBC)
+    html = client.get("/ano/2026/categorias").text
+
+    t = block_totals(html)
+    assert t["total-categorizado"] == {
+        "Despesas": "-80,00 €", "Rendimentos": "300,00 €", "Lucro": "220,00 €"
+    }
+    assert t["sem-categoria"] == {"Despesas": "-5,00 €", "Rendimentos": "9,00 €"}
+    assert t["total-financeiro"] == {
+        "Despesas": "-105,00 €", "Rendimentos": "329,00 €", "Lucro": "224,00 €"
+    }
+    blocks = ("total-categorizado", "sem-categoria", "total-financeiro")
+    order = [html.index(f'id="{block}"') for block in blocks]
+    assert order == sorted(order)
+    assert html.index("Receitas (líquido)") > html.index("Lazer (líquido)")
+    assert html.index("Receitas (líquido)") < order[0]
+    assert '<p class="caption">' in html[html.index('id="total-financeiro"') :]
+    assert "reembolsos" in html
+
+
+def test_category_page_shows_uncategorized_and_empty_categories(client, services):
+    _add(services, "2026-03-15", -1234, MovementType.DCR)
+    html = client.get("/ano/2026/categorias").text
+
+    assert html.count('id="sem-categoria"') == 1
+    assert row_cells(html, "Despesas")[2] == "0,00 €"
+    uncategorized = [r for r in _rows(html) if r["block"] == "sem-categoria" and r["header"]]
+    assert [r["header"] for r in uncategorized] == ["Despesas", "Rendimentos"]
+    assert uncategorized[0]["cells"][2] == "-12,34 €"
+    assert row_cells(html, "Internet") == ["0,00 €"] * 13
+    assert "Internet" in row_headers(html) and "Outras receitas" in row_headers(html)
+
+
+def test_category_page_lists_categorized_investments_outside_totals(client, services):
+    trips = _category(services, 2026, "Viagens")
+    _add(services, "2026-04-01", -5000, MovementType.FE, trips)
+    html = client.get("/ano/2026/categorias").text
+
+    t = block_totals(html)
+    assert t["investimentos"] == {"Viagens": "-50,00 €"}
+    assert t["total-financeiro"]["Despesas"] == "0,00 €"
+    assert t["total-categorizado"]["Despesas"] == "0,00 €"
+    blocks = ("sem-categoria", "investimentos", "total-financeiro")
+    order = [html.index(f'id="{block}"') for block in blocks]
+    assert order == sorted(order)
+    assert "Investimentos categorizados" in html
+    assert "fora dos totais" in html
+
+
+def test_category_page_links_to_category_management(client):
+    html = client.get("/ano/2026/categorias").text
+    assert '<a class="button" href="/ano/2026/categorias/gerir">Gerir categorias</a>' in html
+
+
+def test_tables_are_keyboard_scrollable_and_tab_is_current(client, services):
+    _add(services, "2026-01-01", -100, MovementType.DBC)
+    region = re.compile(r'<div role="region" aria-label="[^"]+" tabindex="0" class="scroll">')
+    for url, tab in (("/ano/2026/resumo", "resumo"), ("/ano/2026/categorias", "categorias")):
+        html = client.get(url).text
+        assert region.search(html)
+        assert f'<a href="/ano/2026/{tab}" aria-current="page">' in html
+        assert '<th scope="col">Jan</th>' in html
+    html = client.get("/geral").text
+    assert region.search(html)
+    assert 'aria-current="page"' not in html
+
+
+def test_year_selector_restores_previous_tab(client):
+    client.get("/ano/2025/movimentos")
+    client.get("/geral")
+    assert client.get("/ano/2025").headers["Location"].endswith("/ano/2025/movimentos")
+    client.get("/ano/2025/categorias")
+    assert client.get("/ano/2025").headers["Location"].endswith("/ano/2025/categorias")
+    client.get("/ano/2025/resumo")
+    assert client.get("/ano/2025").headers["Location"].endswith("/ano/2025/resumo")
+
+
+def test_resumo_and_geral_do_not_write(client, services, today):
+    assert client.get("/ano/2030/resumo").status_code == 200
+    assert client.get("/geral").status_code == 200
+    assert services.years.selectable(today) == [2026]
+    assert services.categories.source_year(2030) is None

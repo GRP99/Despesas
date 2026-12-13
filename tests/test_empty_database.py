@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import pytest
 
-EMPTY_DB_PAGES = ["/dados", "/ano/2026/movimentos"]
+EMPTY_DB_PAGES = [
+    "/dados",
+    "/ano/2026/movimentos",
+    "/ano/2026/resumo",
+    "/geral",
+    "/ano/2026/categorias",
+]
 
 
 @pytest.mark.parametrize("url", EMPTY_DB_PAGES)

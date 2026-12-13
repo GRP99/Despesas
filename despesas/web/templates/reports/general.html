@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "_matrix.html" as matrix %}
+{% block title %}Geral | Despesas{% endblock %}
+{% block content %}
+<h1>Geral</h1>
+{%- if columns %}
+<p class="hint">Rendimentos, despesas, investido e lucro são valores do ano. Cada produto mostra o saldo no fim do ano.</p>
+
+<div class="panel">
+  {% call matrix.region("Indicadores de todos os anos, deslocar horizontalmente") %}
+  <table class="matrix">
+    {{ matrix.head("Indicador", columns) }}
+    <tbody>
+      {%- for row in rows %}
+      {{ matrix.row(row.label, row.cells) }}
+      {%- endfor %}
+    </tbody>
+  </table>
+  {% endcall %}
+</div>
+<p class="caption">Variação dos produtos: positivo quando se investe</p>
+{%- else %}
+<p>Ainda não há movimentos</p>
+{%- endif %}
+{% endblock %}

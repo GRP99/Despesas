@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "_matrix.html" as matrix %}
+{% block title %}Categorias {{ year }} | Despesas{% endblock %}
+{% block content %}
+{%- set span = months|length + 1 %}
+<div class="heading">
+  <div>
+    <h1>Categorias de {{ year }}</h1>
+    <p class="hint">Valores líquidos de cada categoria em cada mês.</p>
+  </div>
+  <div class="actions">
+    <a class="button" href="/ano/{{ year }}/categorias/gerir">Gerir categorias</a>
+  </div>
+</div>
+
+<div class="panel">
+  {% call matrix.region("Categorias de " ~ year ~ ", deslocar horizontalmente") %}
+  <table class="matrix">
+    {{ matrix.head("Categoria", months + ("Total / Fecho",)) }}
+    {%- for groups in sections %}
+    {%- for group in groups %}
+    <tbody>
+      {{ matrix.group_header(group.label, span) }}
+      {%- for row in group.rows %}
+      {{ matrix.months_row(row.name, row.months) }}
+      {%- endfor %}
+      {{ matrix.months_row(group.label ~ " (líquido)", group.months, true) }}
+    </tbody>
+    {%- endfor %}
+    {%- endfor %}
+    <tbody id="total-categorizado">
+      {{ matrix.group_header("Total categorizado", span) }}
+      {{ matrix.months_row("Despesas", report.categorized_expenses) }}
+      {{ matrix.months_row("Rendimentos", report.categorized_income) }}
+      {{ matrix.months_row("Lucro", report.categorized_profit, true) }}
+    </tbody>
+    <tbody id="sem-categoria">
+      {{ matrix.group_header("Sem categoria", span) }}
+      {{ matrix.months_row("Despesas", report.uncategorized_expenses) }}
+      {{ matrix.months_row("Rendimentos", report.uncategorized_income) }}
+    </tbody>
+    {%- if report.investments %}
+    <tbody id="investimentos">
+      {{ matrix.group_header("Investimentos categorizados", span) }}
+      {%- for row in report.investments %}
+      {{ matrix.months_row(row.name, row.months) }}
+      {%- endfor %}
+    </tbody>
+    {%- endif %}
+    <tbody id="total-financeiro">
+      {{ matrix.group_header("Total financeiro", span) }}
+      {{ matrix.months_row("Despesas", report.expenses) }}
+      {{ matrix.months_row("Rendimentos", report.income) }}
+      {{ matrix.months_row("Lucro", report.profit, true) }}
+    </tbody>
+  </table>
+  {% endcall %}
+</div>
+<p class="caption">Cada categoria soma as despesas e os reembolsos ou rendimentos com o seu sinal e mostra o valor líquido.</p>
+<p class="caption">Total categorizado soma só as categorias, como no Excel. Sem categoria mostra os movimentos sem categoria. Total financeiro soma todos os movimentos pelo tipo, e o seu lucro é o lucro categorizado mais as linhas sem categoria.</p>
+{%- if report.investments %}
+<p class="caption">Os investimentos categorizados ficam fora dos totais: não contam como despesas, rendimentos nem lucro.</p>
+{%- endif %}
+{% endblock %}
