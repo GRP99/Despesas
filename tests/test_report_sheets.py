@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+import openpyxl
+
+from despesas.migration.report_sheets import ValueKey, parse_report_sheets
+from tests.factories import MONTH_NAMES, build_expected_workbook
+
+
+def _annual_2026() -> dict[str, object]:
+    cells: dict[str, object] = {f"{col}2": name for col, name in zip("DEFGHIJKLMNO", MONTH_NAMES)}
+    cells.update(
+        {
+            "Q2": "Total",
+            "B3": "Rendimentos",
+            "C3": "Bc",
+            "D3": 1000.5,
+            "Q3": 12000,
+            "C4": "Cr",
+            "C5": "TT",
+            "D5": "texto",
+            "B6": "Despesas",
+            "C6": "Bc",
+            "D6": -250.5,
+            "C7": "Cr",
+            "C8": "TT",
+            "D8": 1.005,
+            "B9": "Investido",
+            "D9": -300,
+            "B10": "Lucro",
+            "D10": 750,
+            "B11": "Acumulado",
+            "C11": "Bc",
+            "D11": 5000,
+            "C12": "Car",
+            "D12": 40,
+            "C13": "TT",
+            "D13": 5040,
+            "B15": "Fundo de Emergência",
+            "C15": 100,
+            "Q15": 400,
+            "B16": "Dep Prazo",
+            "Q16": 2000,
+            "B17": "Certificados",
+            "Q17": 0,
+            "B18": "Plano de Investimento",
+            "Q18": 200,
+            "C19": "TT",
+            "D19": 9000,
+            "C20": "TT",
+            "D20": 1,
+        }
+    )
+    return cells
+
+
+def _annual_2022() -> dict[str, object]:
+    cells: dict[str, object] = {f"{col}2": name for col, name in zip("GHIJKLMNO", MONTH_NAMES[3:])}
+    cells.update(
+        {
+            "P2": "Total",
+            "B3": "Vencimento",
+            "C3": "Bc",
+            "G3": 800,
+            "P3": 7200,
+            "B4": "$",
+            "C4": "Bc",
+            "G4": 1,
+            "B5": "Férias",
+            "P5": 100,
+            "B6": "Dep Prazo",
+            "P6": 25,
+            "B7": "Reforço Dep Prazo",
+            "P7": 50,
+        }
+    )
+    return cells
+
+
+def _workbook(tmp_path):
+    path = build_expected_workbook(
+        tmp_path / "esperado.xlsx",
+        {
+            "2026": _annual_2026(),
+            "2022": _annual_2022(),
+            "Geral": {
+                "B3": "Rendimentos",
+                "C3": 2000.25,
+                "D3": None,
+                "B5": "Investido",
+                "C5": -10,
+                "D5": 20,
+                "B6": "Outra coisa",
+                "C6": 99,
+                "B9": "Plano de Investimento",
+                "C9": 200,
+                "D9": 0,
+            },
+            "2026_Categorias": {
+                "C2": "Categoria",
+                "D2": "Janeiro",
+                "C3": "   Casa",
+                "C4": "Água",
+                "D4": 10,
+                "P4": 120.5,
+                "C5": "Total desp. Casa",
+                "D5": 10,
+                "P5": 120.5,
+                "C6": "Nota",
+                "D6": "texto",
+                "P6": 5,
+                "R10": "  Lazer",
+                "R11": "Cinema",
+                "S11": 0,
+                "AE11": 30,
+                "R12": "Total desp. Lazer",
+                "S12": 0,
+                "AE12": 30,
+                "R44": "Total Despesas",
+                "S44": 10,
+                "AE44": -999.99,
+                "R45": "Total Receitas",
+                "S45": 5,
+                "AE45": 50,
+                "R46": "Lucro",
+                "AE46": -949.99,
+            },
+            "aux": {"A1": "Janeiro", "B2": "Rendimentos", "C2": "Bc", "D2": 5},
+        },
+    )
+    return openpyxl.load_workbook(path, data_only=True)
+
+
+def test_report_sheets_locate_rows_by_label(tmp_path):
+    values = parse_report_sheets(_workbook(tmp_path)).values
+
+    def A(year, row, month=None):
+        return values[ValueKey("annual", year, row, month)]
+
+    assert (A(2026, "income_bank", 1), A(2026, "income_bank")) == (100050, 1200000)
+    assert A(2026, "income_cr", 1) is None and A(2026, "income", 1) is None
+    assert (A(2026, "expense_bank", 1), A(2026, "expenses", 1)) == (-25050, 101)
+    assert (A(2026, "invested", 1), A(2026, "profit", 1)) == (-30000, 75000)
+    assert (A(2026, "accumulated_bank", 1), A(2026, "accumulated_cr", 1)) == (500000, 4000)
+    assert A(2026, "accumulated", 1) == 504000
+    assert [A(2026, p) for p in ("fe", "dp", "crt", "pi")] == [40000, 200000, 0, 20000]
+    assert A(2026, "wealth", 1) == 900000
+    assert {
+        k.month for k in values if (k.area, k.year, k.row) == ("annual", 2026, "income_bank")
+    } == {*range(1, 13), None}
+
+    months_2022 = {
+        k.month for k in values if (k.area, k.year, k.row) == ("annual", 2022, "income_bank")
+    }
+    assert months_2022 == {*range(4, 13), None}
+    assert (A(2022, "income_bank", 4), A(2022, "income_bank")) == (80000, 720000)
+    assert (A(2022, "fe"), A(2022, "dp")) == (10000, 7500)
+    assert {k.row for k in values if (k.area, k.year) == ("annual", 2022)} == {
+        "income_bank",
+        "fe",
+        "dp",
+    }
+
+    def G(year, row):
+        return values[ValueKey("general", year, row)]
+
+    assert (G(2026, "income"), G(2022, "income")) == (200025, None)
+    assert (G(2026, "invested"), G(2022, "invested"), G(2026, "pi"), G(2022, "pi")) == (
+        -1000,
+        2000,
+        20000,
+        0,
+    )
+    assert {k.row for k in values if k.area == "general"} == {"income", "invested", "pi"}
+
+    categories = {k.row: v for k, v in values.items() if k.area == "categories"}
+    assert categories == {
+        "category:água": 12050,
+        "group:casa": 12050,
+        "category:cinema": 3000,
+        "group:lazer": 3000,
+        "total_expenses": -99999,
+        "total_income": 5000,
+        "profit": -94999,
+    }
+    assert all(k.month is None and k.year == 2026 for k in values if k.area == "categories")
