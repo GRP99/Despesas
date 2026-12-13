@@ -205,9 +205,14 @@ class MovementRepository:
                 raise StaleEditError()
             return self.get(movement_id)
 
-    def delete(self, movement_id: int) -> None:
+    def delete(self, movement_id: int, expected_version: int) -> None:
         with self._db.transaction() as conn:
-            conn.execute("DELETE FROM movements WHERE id = ?", (movement_id,))
+            cursor = conn.execute(
+                "DELETE FROM movements WHERE id = ? AND version = ?",
+                (movement_id, expected_version),
+            )
+            if cursor.rowcount != 1:
+                raise StaleEditError()
 
     def search(
         self,

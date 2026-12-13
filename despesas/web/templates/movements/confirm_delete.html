@@ -3,6 +3,9 @@
 {% block content %}
 <h1>Apagar movimento</h1>
 <p class="hint">Confirme que quer apagar este movimento. Os relatórios e saldos seguintes são recalculados.</p>
+{%- if stale %}
+<div class="rule alert" role="alert">Este movimento foi alterado entretanto. Reveja os valores guardados abaixo e confirme de novo.</div>
+{%- endif %}
 <div class="panel">
   <table>
     <tbody>
@@ -15,6 +18,7 @@
   </table>
   <form class="actions pad" method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="version" value="{{ movement.version }}">
     <button type="submit" class="primary">Apagar definitivamente</button>
     <a class="button" href="{{ url_for('movements.list_movements', year=year) }}">Cancelar</a>
   </form>

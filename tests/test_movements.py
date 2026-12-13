@@ -138,11 +138,16 @@ def test_add_and_update_reject_years_outside_range(repo):
     assert repo.get(mid).version == 1
 
 
-def test_delete_removes_and_missing_id_is_a_no_op(repo):
+def test_delete_checks_the_version(repo):
     mid = repo.add(draft())
-    repo.delete(mid)
+    repo.update(mid, draft(description="Alterado"), 1)
+    with pytest.raises(StaleEditError):
+        repo.delete(mid, 1)
+    assert repo.get(mid).description == "Alterado"
+    repo.delete(mid, 2)
     assert repo.get(mid) is None
-    repo.delete(mid)
+    with pytest.raises(StaleEditError):
+        repo.delete(mid, 2)
     assert repo.search(MovementFilter()).total_count == 0
 
 

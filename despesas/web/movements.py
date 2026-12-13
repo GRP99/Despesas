@@ -284,9 +284,18 @@ def edit_movement(movement_id: int):
 def delete_movement(movement_id: int):
     remember_tab("movimentos")
     movement = _movement_or_404(movement_id)
+    stale = False
     if request.method == "POST":
-        _services().movement_repo.delete(movement_id)
-        return redirect(url_for("movements.list_movements", year=movement.date.year))
+        version = parse_id(request.form.get("version", "")) or 0
+        try:
+            _services().movement_repo.delete(movement_id, version)
+            return redirect(url_for("movements.list_movements", year=movement.date.year))
+        except StaleEditError:
+            stale = True
     return render_template(
-        "movements/confirm_delete.html", year=movement.date.year, movement=movement, types=LABELS_PT
+        "movements/confirm_delete.html",
+        year=movement.date.year,
+        movement=movement,
+        types=LABELS_PT,
+        stale=stale,
     )

@@ -444,11 +444,24 @@ def test_delete_needs_post_confirmation(client, services, csrf_post):
     url = f"/movimentos/{movement_id}/apagar"
     html = client.get(url).text
     assert "Apagar-me" in html and "02/03/2025" in html
+    assert '<input type="hidden" name="version" value="1">' in html
     assert services.movement_repo.get(movement_id) is not None
-    r = csrf_post(client, url)
+    r = csrf_post(client, url, {"version": "1"})
     assert r.status_code == 302 and r.headers["Location"].endswith("/ano/2025/movimentos")
     assert services.movement_repo.get(movement_id) is None
     assert client.get(url).status_code == 404
+
+
+def test_delete_with_stale_version_keeps_the_row(client, services, csrf_post):
+    movement_id = services.movements.create(draft(date=date(2025, 3, 2), description="Antes"))
+    services.movement_repo.update(movement_id, draft(date=date(2025, 3, 2), description="Depois"), 1)
+    r = csrf_post(client, f"/movimentos/{movement_id}/apagar", {"version": "1"})
+    assert r.status_code == 200
+    assert "Este movimento foi alterado entretanto" in r.text and "Depois" in r.text
+    assert '<input type="hidden" name="version" value="2">' in r.text
+    assert services.movement_repo.get(movement_id).description == "Depois"
+    r = csrf_post(client, f"/movimentos/{movement_id}/apagar")
+    assert r.status_code == 200 and services.movement_repo.get(movement_id) is not None
 
 
 def test_mutations_require_csrf(client, services):
