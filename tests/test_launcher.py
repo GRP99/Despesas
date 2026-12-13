@@ -48,9 +48,9 @@ def fail_opener(url: str) -> None:
 
 @contextmanager
 def run_server(
-    data_dir: Path, *, opener: Callable[[str], object] | None = None
+    data_dir: Path, *, opener: Callable[[str], object] | None = None, port: int = 0
 ) -> Iterator[int]:
-    port = pick_port(0)
+    port = pick_port(port)
     stop = threading.Event()
     thread = threading.Thread(
         target=serve,
@@ -96,6 +96,22 @@ def test_pick_port_falls_back_when_busy():
         free.bind(("127.0.0.1", 0))
         free_port = free.getsockname()[1]
     assert pick_port(free_port) == free_port
+
+
+def test_pick_port_falls_back_when_a_server_listens(tmp_path):
+    with run_server(tmp_path / "data") as port:
+        picked = pick_port(port)
+        assert picked != port and picked > 0
+        assert answers(port)
+
+
+def test_pick_port_keeps_preferred_port_on_quick_restart(tmp_path):
+    with run_server(tmp_path / "data") as preferred:
+        for _ in range(3):
+            assert answers(preferred)
+    assert pick_port(preferred) == preferred
+    with run_server(tmp_path / "data", port=preferred) as port:
+        assert port == preferred
 
 
 def test_fallback_port_passes_host_check(tmp_path, monkeypatch):

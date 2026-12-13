@@ -34,10 +34,20 @@ def default_data_dir(platform: str, env: Mapping[str, str], home: Path) -> Path:
     return home / ".local" / "share" / "despesas"
 
 
+def _match_waitress_bind_options(probe: socket.socket) -> None:
+    # Waitress sets SO_REUSEADDR on POSIX, so TIME_WAIT leftovers from a previous run do not
+    # block it. On Windows SO_REUSEADDR would allow binding over a live listener.
+    if os.name == "posix":
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    elif hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+
+
 def pick_port(preferred: int) -> int:
     """`preferred` when it is free on loopback, else a port the OS assigns."""
     for port in (preferred, 0):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            _match_waitress_bind_options(probe)
             try:
                 probe.bind((HOST, port))
             except OSError:
@@ -69,7 +79,10 @@ def _open_when_ready(url: str, opener: Callable[[str], object]) -> None:
 
 
 class _Stopper:
-    """Closes every server socket from the Waitress loop thread when asked from another thread."""
+    """Closes every server socket from the Waitress loop thread when asked from another thread.
+
+    Uses Waitress internals `server._map` and `server.trigger`, verified with Waitress 3.0.2.
+    """
 
     def __init__(self, server) -> None:
         self._server = server
