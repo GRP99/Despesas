@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from types import MappingProxyType
 from typing import Literal
@@ -12,7 +13,7 @@ from typing import Literal
 import openpyxl
 from openpyxl.worksheet.worksheet import Worksheet
 
-from despesas.domain.money import to_cents
+from despesas.domain.money import MAX_YEAR, MIN_YEAR, to_cents
 from despesas.domain.names import clean_name, fold, name_key
 
 Area = Literal["annual", "general", "categories"]
@@ -34,7 +35,11 @@ _MONTH_NAMES = (
     "novembro",
     "dezembro",
 )
-MONTHS: Mapping[str, int] = {name: month for month, name in enumerate(_MONTH_NAMES, start=1)}
+MONTHS: Mapping[str, int] = {
+    **{name: month for month, name in enumerate(_MONTH_NAMES, start=1)},
+    **{name[:3]: month for month, name in enumerate(_MONTH_NAMES, start=1)},
+}
+_YEAR_TEXT = re.compile(r"[0-9]{4}")
 PRODUCT_ROWS: Mapping[str, str] = {
     "fundo de emergencia": "fe",
     "ferias": "fe",
@@ -71,7 +76,7 @@ _CATEGORY_SUMMARY = {
     "total receitas": "total_income",
     "lucro": "profit",
 }
-_LABEL_COLUMN, _SUB_LABEL_COLUMN, _GENERAL_FIRST_YEAR_COLUMN = 2, 3, 3
+_LABEL_COLUMN, _SUB_LABEL_COLUMN = 2, 3
 _CATEGORY_BLOCKS = (3, 18)  # label columns C and R. Months follow, total is the label plus 13.
 _RIGHT_BLOCK = 18
 
@@ -110,12 +115,23 @@ def cell_cents(value: object) -> int | None:
     return to_cents(number).cents if number.is_finite() else None
 
 
+def month_of(value: object) -> int | None:
+    """Month of a header cell: Portuguese month name or 3-letter abbreviation, or a date."""
+    if isinstance(value, date):
+        return value.month
+    folded = label(value)
+    return None if folded is None else MONTHS.get(folded.rstrip("."))
+
+
 def annual_layout(ws: Worksheet) -> AnnualLayout | None:
-    """Month header row, Total column and labelled rows of an annual sheet."""
+    """Month header row, Total column and labelled rows of an annual sheet.
+
+    The header is the first row with two month cells, or one month cell and a Total cell.
+    """
     for row in ws.iter_rows():
-        months = {cell.column: MONTHS[key] for cell in row if (key := label(cell.value)) in MONTHS}
-        if months:
-            total = next((cell.column for cell in row if label(cell.value) == "total"), None)
+        months = {cell.column: month for cell in row if (month := month_of(cell.value))}
+        total = next((cell.column for cell in row if label(cell.value) == "total"), None)
+        if len(months) > 1 or (months and total is not None):
             return AnnualLayout(months, total, annual_row_keys(ws, row[0].row + 1))
     return None
 
@@ -145,7 +161,7 @@ def parse_report_sheets(values_wb: openpyxl.Workbook) -> ExpectedValues:
     for year in years:
         _parse_annual(values_wb[str(year)], year, values)
     if "Geral" in values_wb.sheetnames:
-        _parse_general(values_wb["Geral"], sorted(years, reverse=True), values)
+        _parse_general(values_wb["Geral"], values)
     for name in values_wb.sheetnames:
         if match := CATEGORIES_SHEET.fullmatch(name):
             _parse_categories(values_wb[name], int(match.group(1)), values)
@@ -176,13 +192,41 @@ def _add(left: int | None, right: int | None) -> int | None:
     return left + right
 
 
-def _parse_general(ws: Worksheet, years: list[int], values: dict[ValueKey, int | None]) -> None:
+def header_year(value: object) -> int | None:
+    """A four-digit year in a header cell, as a number or text."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        year = value
+    elif isinstance(value, str) and _YEAR_TEXT.fullmatch(value.strip()):
+        year = int(value.strip())
+    else:
+        return None
+    return year if MIN_YEAR <= year <= MAX_YEAR else None
+
+
+def _general_years(ws: Worksheet) -> dict[int, int]:
+    """Column -> year from the first header row with year cells right of the label column."""
+    for row in ws.iter_rows():
+        if _GENERAL_ROWS.get(label(ws.cell(row[0].row, _LABEL_COLUMN).value) or ""):
+            continue
+        years = {
+            cell.column: year
+            for cell in row
+            if cell.column > _LABEL_COLUMN and (year := header_year(cell.value)) is not None
+        }
+        if years:
+            return years
+    return {}
+
+
+def _parse_general(ws: Worksheet, values: dict[ValueKey, int | None]) -> None:
+    years = _general_years(ws)
     for r in range(1, ws.max_row + 1):
         row_key = _GENERAL_ROWS.get(label(ws.cell(r, _LABEL_COLUMN).value) or "")
         if row_key is None:
             continue
-        for index, year in enumerate(years):
-            column = _GENERAL_FIRST_YEAR_COLUMN + index
+        for column, year in years.items():
             values.setdefault(
                 ValueKey("general", year, row_key), cell_cents(ws.cell(r, column).value)
             )

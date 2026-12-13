@@ -334,14 +334,14 @@ def _write_geral(wb, years: Sequence[int]) -> None:
             ws[f"{col}{r}"] = f"='{year}'!{ANNUAL_TOTAL_COLUMN}{ANNUAL_ROWS[key]}"
 
 
-def inject_cached_values(path: Path, values: Mapping[tuple[str, str], Decimal]) -> None:
-    """Write <v> cached results into formula cells. openpyxl never writes them."""
+def inject_cached_values(path: Path, values: Mapping[tuple[str, str], Decimal | str]) -> None:
+    """Write <v> cached results into formula cells. openpyxl never writes them. Text gets t="str"."""
     with zipfile.ZipFile(path) as archive:
         entries = {info: archive.read(info.filename) for info in archive.infolist()}
     by_name = {info.filename: info for info in entries}
     sheet_files = _sheet_files(entries[by_name["xl/workbook.xml"]],
                                entries[by_name["xl/_rels/workbook.xml.rels"]])
-    by_sheet: dict[str, dict[str, Decimal]] = {}
+    by_sheet: dict[str, dict[str, Decimal | str]] = {}
     for (sheet, cell), value in values.items():
         by_sheet.setdefault(sheet, {})[cell] = value
     for sheet, cells in by_sheet.items():
@@ -372,13 +372,16 @@ def _sheet_files(workbook_xml: bytes, rels_xml: bytes) -> dict[str, str]:
     return files
 
 
-def _set_cached(xml: str, cell: str, value: Decimal) -> str:
+def _set_cached(xml: str, cell: str, value: Decimal | str) -> str:
     pattern = re.compile(rf'(<c r="{cell}"[^>]*>)(.*?)(</c>)', re.DOTALL)
     match = pattern.search(xml)
     if match is None or "<f>" not in match.group(2):
         raise ValueError(f"No formula cell {cell}")
+    opening = re.sub(r'\st="[^"]*"', "", match.group(1))
+    if isinstance(value, str):
+        opening = opening[:-1] + ' t="str">'
     inner = re.sub(r"<v\s*/>|<v>.*?</v>", "", match.group(2)) + f"<v>{value}</v>"
-    return xml[: match.start()] + match.group(1) + inner + match.group(3) + xml[match.end():]
+    return xml[: match.start()] + opening + inner + match.group(3) + xml[match.end():]
 
 
 def build_expected_workbook(path: Path, sheets: Mapping[str, Mapping[str, object]]) -> Path:

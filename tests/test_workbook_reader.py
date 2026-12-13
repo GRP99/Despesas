@@ -22,7 +22,10 @@ from despesas.migration.workbook_reader import (
     read_workbook_bytes,
 )
 from tests.factories import (
+    MONTH_COLUMNS,
+    MONTH_NAMES,
     SynthRow,
+    build_expected_workbook,
     build_synthetic_workbook,
     inject_cached_values,
     sample_categories,
@@ -285,8 +288,9 @@ def test_movement_sheet_without_known_header_is_refused(tmp_path):
     wb = openpyxl.load_workbook(path)
     wb["2025_Movimentos"]["C2"] = "Quantia"
     wb.save(path)
-    with pytest.raises(WorkbookError, match="2025_Movimentos"):
+    with pytest.raises(WorkbookError, match="2025_Movimentos") as info:
         read_workbook(path)
+    assert "Faltam as colunas: Valor." in str(info.value)
 
 
 def test_amount_header_may_be_montante(tmp_path):
@@ -296,3 +300,197 @@ def test_amount_header_may_be_montante(tmp_path):
     wb.save(path)
     rows = rows_of(read_workbook(path), "2025_Movimentos")
     assert rows[4].cached_value == Decimal(-20)
+
+
+def _edit(path: Path, cells: dict[tuple[str, str], object]) -> Path:
+    wb = openpyxl.load_workbook(path)
+    for (sheet, address), value in cells.items():
+        wb[sheet][address] = value
+    wb.save(path)
+    return path
+
+
+def _plain(tmp_path, **kwargs) -> Path:
+    return build_synthetic_workbook(tmp_path / "s.xlsx", sample_rows_by_year(), **kwargs)
+
+
+def test_later_year_product_column_c_is_a_manual_adjustment(tmp_path):
+    path = _edit(_plain(tmp_path), {("2025", "C15"): 250, ("2025", "C16"): "='2022'!O16+500"})
+    assert read_workbook(path).manual_adjustments == (
+        ManualAdjustmentCandidate("2025", "C15", "250", 2025, 1, Account.FE, 25000),
+        ManualAdjustmentCandidate("2025", "C16", "='2022'!O16+500", 2025, 1, Account.DP, 50000),
+    )
+
+
+def test_column_c_maps_to_the_sheets_first_month(tmp_path):
+    cells: dict[tuple[str, str], object] = {("2025", f"{c}2"): None for c in MONTH_COLUMNS}
+    cells.update({("2025", f"{c}2"): n for c, n in zip(MONTH_COLUMNS[3:], MONTH_NAMES[3:])})
+    path = _edit(_plain(tmp_path), {**cells, ("2025", "C16"): "='2022'!O16-12.5"})
+    (adjustment,) = read_workbook(path).manual_adjustments
+    assert (adjustment.cell, adjustment.month, adjustment.cents) == ("C16", 4, -1250)
+
+
+def test_fractional_cents_are_flagged_as_rounded(tmp_path):
+    path = _edit(
+        _plain(tmp_path), {("2022", "C15"): 1000.555, ("2025", "C16"): "='2022'!O16+0.005"}
+    )
+    snapshot = read_workbook(path)
+    assert snapshot.openings[2] == OpeningCandidate(Account.FE, 100056, "2022!C15", True)
+    assert [o.rounded for o in snapshot.openings] == [False, False, True, False]
+    (adjustment,) = snapshot.manual_adjustments
+    assert (adjustment.cents, adjustment.rounded) == (1, True)
+
+
+@pytest.mark.parametrize(
+    "suffix,cents",
+    [("*2", None), ("-(5+3)", None), ("+5%", None), ("+5", 500), ("+5+3", None)],
+)
+def test_adjustment_cents_only_for_one_additive_constant(tmp_path, suffix, cents):
+    path = _edit(_plain(tmp_path), {("2025", "C16"): f"='2022'!O16{suffix}"})
+    (adjustment,) = read_workbook(path).manual_adjustments
+    assert (adjustment.cell, adjustment.cents, adjustment.rounded) == ("C16", cents, False)
+
+
+def test_opening_with_non_additive_literal_has_no_cents(tmp_path):
+    path = _edit(_plain(tmp_path), {("2022", "D11"): "=1000*2+D3+D6+D9"})
+    assert read_workbook(path).openings[0] == OpeningCandidate(Account.BANK, None, "2022!D11")
+
+
+def test_earliest_sheet_gives_openings_only(tmp_path):
+    path = _edit(
+        _plain(tmp_path),
+        {
+            ("2022", "E15"): "=D15-5+150",
+            ("2022", "F9"): "=F3+'2022_Movimentos'!C3",
+            ("2022", "G11"): "=F11+G3+7",
+        },
+    )
+    snapshot = read_workbook(path)
+    assert snapshot.manual_adjustments == ()
+    assert [o.source for o in snapshot.openings] == ["2022!D11", "2022!D12", "2022!C15", "2022!C16"]
+
+
+def test_candidate_layout_comes_from_displayed_header_values(tmp_path):
+    path = _plain(tmp_path, manual_adjustment=True)
+    headers = {
+        (sheet, f"{c}2"): f'="{n}"'
+        for sheet in ("2022", "2025")
+        for c, n in zip(MONTH_COLUMNS, MONTH_NAMES)
+    }
+    _edit(path, headers)
+    inject_cached_values(path, {key: name.strip('="') for key, name in headers.items()})
+    snapshot = read_workbook(path)
+    assert [o.source for o in snapshot.openings] == ["2022!D11", "2022!D12", "2022!C15", "2022!C16"]
+    assert [(m.cell, m.month) for m in snapshot.manual_adjustments] == [("F9", 3), ("E15", 2)]
+
+
+def test_candidate_layout_accepts_abbreviations_and_dates(tmp_path):
+    cells: dict[tuple[str, str], object] = {}
+    for month, column in enumerate(MONTH_COLUMNS, start=1):
+        cells[("2022", f"{column}2")] = MONTH_NAMES[month - 1][:3].upper()
+        cells[("2025", f"{column}2")] = datetime(2025, month, 1)
+    path = _edit(_plain(tmp_path, manual_adjustment=True), cells)
+    snapshot = read_workbook(path)
+    assert len(snapshot.openings) == 4
+    assert [(m.cell, m.month) for m in snapshot.manual_adjustments] == [("F9", 3), ("E15", 2)]
+
+
+SUMIFS = "=SUMIFS('2025_Movimentos'!$C:$C,'2025_Movimentos'!$F:$F,$C{r})"
+SUMIFS_R = "=SUMIFS('2025_Movimentos'!$C:$C,'2025_Movimentos'!$F:$F,$R{r})"
+
+
+def _categories_workbook(tmp_path, sheets: dict[str, dict[str, object]]) -> Path:
+    return build_expected_workbook(tmp_path / "categorias.xlsx", sheets)
+
+
+def test_category_rows_reset_group_on_section_change_and_report_problems(tmp_path):
+    path = _categories_workbook(
+        tmp_path,
+        {
+            "2025_Categorias": {
+                "C3": "Órfã",
+                "D3": SUMIFS.format(r=3),
+                "B4": "Despesas",
+                "C4": "  Casa",
+                "C5": "Água",
+                "D5": SUMIFS.format(r=5),
+                "C6": "Total Lotaria",
+                "D6": SUMIFS.format(r=6),
+                "C7": "Total desp. Casa",
+                "D7": "=SUM(D5:D6)",
+                "B9": "Receitas",
+                "C9": "Sem grupo",
+                "D9": SUMIFS.format(r=9),
+                "C10": "Trabalho",
+                "C11": "Salário",
+                "D11": SUMIFS.format(r=11),
+                "C12": "Total Despesas",
+                "D12": SUMIFS.format(r=12),
+                "C13": "Lucro",
+                "D13": SUMIFS.format(r=13),
+            }
+        },
+    )
+    snapshot = read_workbook(path)
+    assert snapshot.category_sheets == (
+        CategorySheet(
+            2025,
+            (
+                SourceCategory("Casa", "expenses", "Água"),
+                SourceCategory("Casa", "expenses", "Total Lotaria"),
+                SourceCategory("Trabalho", "income", "Salário"),
+            ),
+        ),
+    )
+    assert snapshot.category_problems == (
+        '2025_Categorias!C3: a categoria "Órfã" não tem secção (Despesas ou Receitas).',
+        '2025_Categorias!C9: a categoria "Sem grupo" não tem grupo.',
+    )
+
+
+def test_right_block_categories_take_their_own_section(tmp_path):
+    right_income = {
+        "R3": "Total Despesas",
+        "R4": "Total Receitas",
+        "R5": "Lucro",
+        "R10": "  Salários",
+        "R11": "Ordenado",
+        "S11": SUMIFS_R.format(r=11),
+        "R12": "Total desp. Salários",
+        "S12": "=SUM(S11)",
+    }
+    path = _categories_workbook(
+        tmp_path,
+        {
+            "2024_Categorias": {"R10": "Grupo", "R11": "Perdida", "S11": SUMIFS_R.format(r=11)},
+            "2025_Categorias": {
+                "B3": "Despesas",
+                "C3": "Casa",
+                "C4": "Água",
+                "D4": SUMIFS.format(r=4),
+                **right_income,
+            },
+            "2026_Categorias": {
+                "B3": "Receitas",
+                "Q9": "Despesas",
+                "R10": "Lazer",
+                "R11": "Cinema",
+                "S11": SUMIFS_R.format(r=11),
+            },
+        },
+    )
+    snapshot = read_workbook(path)
+    assert snapshot.category_sheets == (
+        CategorySheet(2024, ()),
+        CategorySheet(
+            2025,
+            (
+                SourceCategory("Casa", "expenses", "Água"),
+                SourceCategory("Salários", "income", "Ordenado"),
+            ),
+        ),
+        CategorySheet(2026, (SourceCategory("Lazer", "expenses", "Cinema"),)),
+    )
+    assert snapshot.category_problems == (
+        '2024_Categorias!R11: a categoria "Perdida" não tem secção (Despesas ou Receitas).',
+    )

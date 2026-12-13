@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-import openpyxl
+from datetime import date, datetime
 
-from despesas.migration.report_sheets import ValueKey, parse_report_sheets
+import openpyxl
+import pytest
+
+from despesas.migration.report_sheets import ValueKey, month_of, parse_report_sheets
 from tests.factories import MONTH_NAMES, build_expected_workbook
 
 
@@ -83,6 +86,9 @@ def _workbook(tmp_path):
             "2026": _annual_2026(),
             "2022": _annual_2022(),
             "Geral": {
+                "B2": "Indicador",
+                "C2": 2026,
+                "D2": " 2022 ",
                 "B3": "Rendimentos",
                 "C3": 2000.25,
                 "D3": None,
@@ -183,3 +189,91 @@ def test_report_sheets_locate_rows_by_label(tmp_path):
         "profit": -94999,
     }
     assert all(k.month is None and k.year == 2026 for k in values if k.area == "categories")
+
+
+def _general(values):
+    return {(k.year, k.row): v for k, v in values.items() if k.area == "general"}
+
+
+def test_geral_columns_follow_the_header_years(tmp_path):
+    path = build_expected_workbook(
+        tmp_path / "geral.xlsx",
+        {
+            "2024": {"D2": "Janeiro", "E2": "Fevereiro"},
+            "2025": {"D2": "Janeiro", "E2": "Fevereiro"},
+            "2026": {"D2": "Janeiro", "E2": "Fevereiro"},
+            "Geral": {
+                "B1": "Resumo",
+                "B3": "Ano",
+                "C3": 2024,
+                "D3": "2026",
+                "B4": "Rendimentos",
+                "C4": 100,
+                "D4": 300,
+                "E4": 999,
+                "B5": "Lucro",
+                "C5": 10,
+                "D5": 30,
+            },
+        },
+    )
+    values = parse_report_sheets(openpyxl.load_workbook(path, data_only=True)).values
+    assert _general(values) == {
+        (2024, "income"): 10000,
+        (2026, "income"): 30000,
+        (2024, "profit"): 1000,
+        (2026, "profit"): 3000,
+    }
+
+
+def test_geral_without_year_header_gives_no_values(tmp_path):
+    path = build_expected_workbook(
+        tmp_path / "geral.xlsx", {"Geral": {"B3": "Rendimentos", "C3": 2000, "D3": 2025}}
+    )
+    values = parse_report_sheets(openpyxl.load_workbook(path, data_only=True)).values
+    assert _general(values) == {}
+
+
+@pytest.mark.parametrize(
+    "value,month",
+    [
+        ("Março", 3),
+        ("  MARCO ", 3),
+        ("jan", 1),
+        ("Fev", 2),
+        ("abr.", 4),
+        ("Set", 9),
+        ("out", 10),
+        ("DEZ", 12),
+        (date(2025, 5, 1), 5),
+        (datetime(2025, 8, 1, 0, 0), 8),
+        ("Total", None),
+        ("ja", None),
+        (5, None),
+        (None, None),
+    ],
+)
+def test_month_header_accepts_names_abbreviations_and_dates(value, month):
+    assert month_of(value) == month
+
+
+def test_annual_header_with_abbreviations_and_dates(tmp_path):
+    header = {"D2": "jan", "E2": "Fev", "F2": datetime(2025, 3, 1), "G2": "Total"}
+    rows = {"B3": "Rendimentos", "C3": "Bc", "D3": 1, "E3": 2, "F3": 3, "G3": 6}
+    path = build_expected_workbook(
+        tmp_path / "abreviado.xlsx",
+        {
+            "2025": {"A1": datetime(2025, 12, 31), **header, **rows},
+            "2026": {"D2": "Dezembro", "E2": "Total", "B3": "Rendimentos", "C3": "Bc", "D3": 7},
+        },
+    )
+    values = parse_report_sheets(openpyxl.load_workbook(path, data_only=True)).values
+    income = {(k.year, k.month): v for k, v in values.items() if k.row == "income_bank"}
+    assert income == {
+        (2025, 1): 100,
+        (2025, 2): 200,
+        (2025, 3): 300,
+        (2025, None): 600,
+        (2026, 12): 700,
+        (2026, None): None,
+    }
