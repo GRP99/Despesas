@@ -108,6 +108,12 @@
       </tbody>
     </table>
   </div>
+  {%- if excluded_notice %}
+  <div class="rule alert pad" role="status">
+    <p>{{ excluded_notice }}</p>
+    <label><input type="checkbox" name="excluir_problemas" value="1"> Confirmo que estas linhas não serão importadas</label>
+  </div>
+  {%- endif %}
   <div class="actions pad">
     <button type="submit" name="acao" value="recalcular">Recalcular</button>
     <button type="submit" name="acao" value="confirmar" class="primary">Confirmar e importar</button>

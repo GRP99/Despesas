@@ -276,6 +276,54 @@ def test_flagged_duplicate_without_decision_blocks_commit(client, services):
     ]
 
 
+def test_confirm_with_problem_rows_needs_explicit_exclusion(client, services):
+    token = staged(
+        client,
+        csv_bytes(
+            "02/01/2026;Mercado;-12,50",
+            "03/01/2026;Sem valor;abc",
+            "04/01/2026;Farmácia;-7,10",
+            "32/01/2026;Data errada;-1,00",
+        ),
+    )
+    notice = "2 linhas com problemas não serão importadas: linhas 3, 5"
+    page = text(client.get(f"/ano/2026/importar/{token}/previa"))
+    assert notice in page
+    assert 'name="excluir_problemas"' in page
+    assert "Confirmo que estas linhas não serão importadas" in page
+    before = counts(services)
+
+    r = submit(client, services, token, "confirmar")
+    assert r.status_code == 400
+    assert notice in text(r)
+    assert counts(services) == before
+
+    r = submit(client, services, token, "confirmar", excluir_problemas="1")
+    assert r.status_code == 302, text(r)
+    assert sorted(m.description for m in stored_movements(services)) == ["Farmácia", "Mercado"]
+    result = json.loads(
+        services.db.conn.execute("select result_json from import_batches").fetchone()[0]
+    )
+    excluded = result["excluded_problems"]
+    assert [item["source_row"] for item in excluded] == [3, 5]
+    assert all(item["issues"] for item in excluded)
+
+
+def test_single_problem_row_notice_is_singular(client, services):
+    token = staged(client, csv_bytes("02/01/2026;Mercado;-12,50", "03/01/2026;Sem valor;abc"))
+    page = text(client.get(f"/ano/2026/importar/{token}/previa"))
+    assert "1 linha com problemas não será importada: linha 3" in page
+
+
+def test_preview_without_problem_rows_needs_no_checkbox(client, services):
+    token = staged(client, csv_bytes("02/01/2026;Mercado;-12,50", "03/01/2026;Café;-1,00"))
+    page = text(client.get(f"/ano/2026/importar/{token}/previa"))
+    assert "linhas com problemas" not in page and 'name="excluir_problemas"' not in page
+    r = submit(client, services, token, "confirmar", **{"rows-1-selected": None})
+    assert r.status_code == 302, text(r)
+    assert [m.description for m in stored_movements(services)] == ["Mercado"]
+
+
 def test_duplicate_decision_survives_recalculation(client, services):
     token = staged(client, csv_bytes("02/01/2026;Mercado;-12,50", "02/01/2026;Mercado;-12,50"))
     assert state(services, token)["rows"][1]["duplicate_of"] == -1

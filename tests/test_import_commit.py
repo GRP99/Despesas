@@ -105,6 +105,7 @@ def test_commit_records_sources_and_duplicate_decisions(db):
             {"source_row": 3, "duplicate_of": existing, "decision": "keep"},
             {"source_row": 4, "duplicate_of": -1, "decision": "exclude"},
         ],
+        "excluded_problems": [{"source_row": 6, "issues": ["Valor em falta."]}],
     }
     sources = db.conn.execute(
         "select m.description, m.batch_id, s.batch_id as source_batch, s.kind, s.sheet, s.row,"

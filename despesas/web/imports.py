@@ -525,6 +525,18 @@ def _blocking(rows: Sequence[dict]) -> list[str]:
     return problems
 
 
+def _excluded_problem_rows(rows: Sequence[dict]) -> list[int]:
+    """Source rows of the unselected rows that still have problems."""
+    return [row["source_row"] for row in rows if not row["selected"] and row["errors"]]
+
+
+def excluded_notice(source_rows: Sequence[int]) -> str:
+    lines = ", ".join(str(number) for number in source_rows)
+    if len(source_rows) == 1:
+        return f"1 linha com problemas não será importada: linha {lines}"
+    return f"{len(source_rows)} linhas com problemas não serão importadas: linhas {lines}"
+
+
 def _row_year(row: Mapping[str, str], default: int) -> int:
     when, _ = parse_date_text(row["date"])
     return default if when is None else when.year
@@ -552,6 +564,7 @@ def _preview_page(
     for row_year in set(row_years):
         categories.groups(row_year)
     selected = [row for row in rows if row["selected"]]
+    excluded = _excluded_problem_rows(rows)
     return render_template(
         "imports/preview.html",
         year=year,
@@ -565,6 +578,7 @@ def _preview_page(
             _cents_or_zero(row) for row in selected if row["duplicate"] != "exclude"
         ),
         problems=problems,
+        excluded_notice=excluded_notice(excluded) if excluded else None,
         error=error,
         types=LABELS_PT,
         duplicate_choices=DUPLICATE_CHOICES,
@@ -599,6 +613,9 @@ def preview(year: int, token: str):
     problems = _blocking(rows)
     if problems:
         return _preview_page(year, item, problems=problems, status=400)
+    if _excluded_problem_rows(rows) and request.form.get("excluir_problemas") != "1":
+        error = "Confirme que as linhas com problemas não serão importadas, ou corrija-as."
+        return _preview_page(year, item, error=error, status=400)
     try:
         result = commit_import(
             _services().db,

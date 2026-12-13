@@ -115,6 +115,11 @@ def commit_import(
                     for row in rows
                     if row.duplicate_of is not None and row.duplicate_decision is not None
                 ],
+                "excluded_problems": [
+                    {"source_row": row.source_row, "issues": list(row.issues)}
+                    for row in rows
+                    if not row.selected and row.issues
+                ],
             },
         )
     return ImportResult(batch_id, len(accepted), unselected + excluded)
