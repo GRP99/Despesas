@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from despesas.domain.money import check_year
 from despesas.services.category_config import CategoryConfigService
+from despesas.storage.database import Database
 from despesas.storage.movements import (
     MovementDraft,
     MovementRepository,
@@ -21,24 +22,31 @@ def _not_available(year: int) -> CategoryNotAvailable:
 
 
 class MovementService:
-    def __init__(self, repo: MovementRepository, categories: CategoryConfigService) -> None:
+    """Saves register the movement's year in the same transaction, so a failed save adds no year."""
+
+    def __init__(
+        self, db: Database, repo: MovementRepository, categories: CategoryConfigService
+    ) -> None:
+        self._db = db
         self._repo = repo
         self._categories = categories
 
     def create(self, draft: MovementDraft) -> int:
         year = check_year(draft.date).year
-        self._categories.ensure_year(year)
-        if not self._categories.is_available(draft.category_id, year):
-            raise _not_available(year)
-        return self._repo.add(draft)
+        with self._db.transaction():
+            self._categories.ensure_year(year)
+            if not self._categories.is_available(draft.category_id, year):
+                raise _not_available(year)
+            return self._repo.add(draft)
 
     def edit(self, movement_id: int, draft: MovementDraft, expected_version: int) -> StoredMovement:
-        current = self._repo.get(movement_id)
-        if current is None or current.version != expected_version:
-            raise StaleEditError()
         year = check_year(draft.date).year
-        self._categories.ensure_year(year)
-        unchanged = draft.category_id == current.category_id and year == current.date.year
-        if not unchanged and not self._categories.is_available(draft.category_id, year):
-            raise _not_available(year)
-        return self._repo.update(movement_id, draft, expected_version)
+        with self._db.transaction():
+            current = self._repo.get(movement_id)
+            if current is None or current.version != expected_version:
+                raise StaleEditError()
+            self._categories.ensure_year(year)
+            unchanged = draft.category_id == current.category_id and year == current.date.year
+            if not unchanged and not self._categories.is_available(draft.category_id, year):
+                raise _not_available(year)
+            return self._repo.update(movement_id, draft, expected_version)

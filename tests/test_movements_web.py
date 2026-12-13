@@ -263,6 +263,7 @@ def test_list_remembers_tab(client):
 
 
 def test_new_form_lists_categories_of_the_url_year(client, services):
+    services.categories.ensure_year(2026)
     html = client.get("/ano/2026/movimentos/novo").text
     assert 'name="date"' in html and 'name="amount"' in html and 'name="version"' not in html
     assert "Supermercado" in html and '<option value="">Sem categoria</option>' in html
@@ -312,10 +313,54 @@ def test_create_archived_category_shows_category_error(client, services, csrf_po
 
 
 def test_category_choices_follow_the_submitted_date_year(client, services, csrf_post):
+    services.categories.ensure_year(2020)
     services.categories.ensure_year(2026)
     services.categories.add_category(2026, "Só em 2026", 1)
     html = csrf_post(client, "/ano/2026/movimentos/novo", form(date="01/01/2020", amount="")).text
     assert "Só em 2026" not in html and "Supermercado" in html
+    html = csrf_post(client, "/ano/2026/movimentos/novo", form(date="01/01/2027", amount="")).text
+    assert "Só em 2026" in html
+
+
+def year_state(services, today):
+    counts = [
+        services.db.conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        for table in ("years", "group_years", "category_years")
+    ]
+    return services.years.selectable(today), counts
+
+
+def test_invalid_post_in_unconfigured_year_writes_no_year(client, services, csrf_post, today):
+    services.categories.ensure_year(2026)
+    market = category_id(services, 2026, "Supermercado")
+    before = year_state(services, today)
+    url = "/ano/2026/movimentos/novo"
+    html = csrf_post(client, url, form(date="01/01/2099", amount="abc")).text
+    assert "Valor inválido" in html
+    html = csrf_post(client, url, form(date="01/01/2027", amount="", category=str(market))).text
+    assert f'<option value="{market}" selected>Supermercado' in html
+    html = csrf_post(client, url, form(date="01/01/2010", category=str(market))).text
+    assert "Escolha uma categoria de 2010 ou Sem categoria" in html
+    assert client.get("/ano/2030/movimentos/novo").status_code == 200
+    movement_id = services.movements.create(draft())
+    after_create = year_state(services, today)
+    csrf_post(client, f"/movimentos/{movement_id}/editar",
+              form(date="01/01/2028", amount="", version="1"))
+    assert year_state(services, today) == after_create == before
+    assert 2099 not in before[0] and 2027 not in before[0]
+
+
+def test_create_in_later_unconfigured_year_keeps_nearest_year_category(
+    client, services, csrf_post, today
+):
+    services.categories.ensure_year(2026)
+    market = category_id(services, 2026, "Supermercado")
+    r = csrf_post(client, "/ano/2026/movimentos/novo",
+                  form(date="15/03/2027", category=str(market)))
+    assert r.status_code == 302 and r.headers["Location"].endswith("/ano/2027/movimentos")
+    assert services.movement_repo.search(MovementFilter()).rows[0].category_id == market
+    assert 2027 in services.years.selectable(today)
+    assert services.categories.is_available(market, 2027)
 
 
 # edit

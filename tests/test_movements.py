@@ -34,8 +34,8 @@ def categories(db):
 
 
 @pytest.fixture
-def service(repo, categories):
-    return MovementService(repo, categories)
+def service(db, repo, categories):
+    return MovementService(db, repo, categories)
 
 
 def ids(page):
@@ -274,11 +274,12 @@ def test_ledger_entries_lists_every_movement_by_date(repo, db):
 def test_create_requires_category_available_in_year_and_configures_year(service, categories, repo):
     with pytest.raises(CategoryNotAvailable):
         service.create(draft(category_id=999))
+    assert categories.available_for_entry(2026) == []
+    assert repo.get(service.create(draft())).category_id is None
     assert categories.available_for_entry(2026)
     cid = categories.available_for_entry(2026)[0].category_id
     mid = service.create(draft(category_id=cid))
     assert repo.get(mid).category_id == cid
-    assert repo.get(service.create(draft())).category_id is None
     categories.update_category(2026, cid, active=False)
     with pytest.raises(CategoryNotAvailable):
         service.create(draft(category_id=cid))
@@ -300,13 +301,41 @@ def test_edit_date_into_other_year_requires_available_category(service, categori
         service.edit(mid, draft(date=date(2027, 1, 1), category_id=cid), 1)
     with pytest.raises(CategoryNotAvailable):
         service.edit(mid, draft(date=date(2025, 1, 1), category_id=cid), 1)
-    assert categories.available_for_entry(2025)
+    assert categories.available_for_entry(2025) == []
     assert repo.get(mid).date == date(2026, 6, 1)
     categories.update_category(2027, cid, active=True)
     moved = service.edit(mid, draft(date=date(2027, 1, 1), category_id=cid), 1)
     assert (moved.date, moved.category_id, moved.version) == (date(2027, 1, 1), cid, 2)
     uncategorized = service.edit(mid, draft(date=date(2025, 1, 1)), 2)
     assert (uncategorized.date, uncategorized.category_id) == (date(2025, 1, 1), None)
+
+
+def year_rows(db):
+    return [
+        db.conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+        for table in ("years", "group_years", "category_years")
+    ]
+
+
+def test_failed_saves_leave_no_new_year_behind(service, categories, repo, db):
+    cid = first_category(categories, 2026)
+    mid = service.create(draft(category_id=cid))
+    before = year_rows(db)
+    with pytest.raises(CategoryNotAvailable):
+        service.create(draft(date=date(2027, 1, 1), category_id=999))
+    with pytest.raises(CategoryNotAvailable):
+        service.edit(mid, draft(date=date(2028, 1, 1), category_id=999), 1)
+    with pytest.raises(StaleEditError):
+        service.edit(mid, draft(date=date(2029, 1, 1)), 7)
+    assert year_rows(db) == before
+    assert categories.source_year(2027) == 2026
+
+
+def test_create_in_new_year_keeps_category_of_nearest_earlier_year(service, categories, repo):
+    cid = first_category(categories, 2026)
+    mid = service.create(draft(date=date(2027, 3, 1), category_id=cid))
+    assert repo.get(mid).category_id == cid
+    assert categories.is_available(cid, 2027)
 
 
 def test_edit_keeps_unchanged_archived_category(service, categories, repo):

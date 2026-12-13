@@ -77,6 +77,12 @@ class CategoryConfigService:
     def clear_unused_years(self) -> None:
         self._repo.clear_unused_years()
 
+    def source_year(self, year: int) -> int | None:
+        """The year whose categories `ensure_year(year)` would keep or copy. Writes nothing."""
+        if self._repo.is_configured(year):
+            return year
+        return self._repo.nearest_configured_before(year)
+
     def layout(self, year: int) -> YearLayout:
         by_group: dict[int, list[CategoryLayout]] = {}
         for version in self._repo.categories(year):

@@ -104,6 +104,25 @@ def test_template_year_overrides_nearest_earlier(svc):
     assert ids(svc.layout(2022)) == ids(svc.layout(2025))
 
 
+def test_source_year_is_the_year_or_nearest_earlier_configured(svc):
+    assert svc.source_year(2026) is None
+    svc.ensure_year(2022)
+    svc.ensure_year(2025)
+    assert svc.source_year(2022) == 2022
+    assert svc.source_year(2025) == 2025
+    assert svc.source_year(2024) == 2022
+    assert svc.source_year(2030) == 2025
+    assert svc.source_year(2021) is None
+
+
+def test_source_year_writes_nothing(svc, db):
+    svc.ensure_year(2025)
+    svc.source_year(2027)
+    svc.source_year(2020)
+    assert [row[0] for row in db.conn.execute("SELECT year FROM years")] == [2025]
+    assert svc.layout(2027).groups == () and svc.layout(2020).groups == ()
+
+
 def test_unconfigured_template_year_is_rejected(svc):
     with pytest.raises(ValueError):
         svc.ensure_year(2022, template_year=2019)

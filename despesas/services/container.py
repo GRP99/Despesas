@@ -36,7 +36,7 @@ def build_services(db: Database, clock: Callable[[], date] = date.today) -> Serv
         years=years,
         adjustments=adjustments,
         categories=categories,
-        movements=MovementService(movement_repo, categories),
+        movements=MovementService(db, movement_repo, categories),
         movement_repo=movement_repo,
         reports=ReportService(movement_repo, adjustments, categories, years, clock),
     )

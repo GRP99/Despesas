@@ -130,11 +130,15 @@ def _choice_year(text: str, fallback: int) -> int:
 def _category_groups(
     year: int, current: StoredMovement | None, selected: str
 ) -> list[tuple[str, list[tuple[str, str]]]]:
-    """Entry categories of `year` by group, plus the archived current one and the selection."""
-    services = _services()
-    services.categories.ensure_year(year)
+    """Entry categories of `year` by group, plus the archived current one and the selection.
+
+    An unconfigured year previews the categories it would inherit, without writing.
+    """
+    categories = _services().categories
+    source = categories.source_year(year)
+    choices = [] if source is None else categories.available_for_entry(source)
     groups: dict[str, list[tuple[str, str]]] = {}
-    for choice in services.categories.available_for_entry(year):
+    for choice in choices:
         groups.setdefault(choice.group_label, []).append((str(choice.category_id), choice.name))
     values = {value for items in groups.values() for value, _ in items}
     kept = None if current is None or current.date.year != year else current.category_id
@@ -177,9 +181,12 @@ def _submitted() -> dict[str, str]:
 
 
 def _category_ok(when: date, category_id: int | None) -> bool:
-    services = _services()
-    services.categories.ensure_year(when.year)
-    return services.categories.is_available(category_id, when.year)
+    """Checks against the categories the date's year has or would inherit. Writes nothing."""
+    if category_id is None:
+        return True
+    categories = _services().categories
+    source = categories.source_year(when.year)
+    return source is not None and categories.is_available(category_id, source)
 
 
 @bp.route("/ano/<year:year>/movimentos/novo", methods=["GET", "POST"])
