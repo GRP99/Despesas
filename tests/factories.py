@@ -407,3 +407,19 @@ def large_member_zip(size: int, *, chunk: int = 1_000_000) -> bytes:
             member.write(zeros)
         member.write(b"\0" * (size % chunk))
     return buffer.getvalue()
+
+
+def seed_validation_scenario(services) -> None:
+    """2026 with one expenses group and category; every value is fictional."""
+    group_id = services.categories.add_group(2026, "Casa", "expenses")
+    agua = services.categories.add_category(2026, "Água", group_id)
+    for iso, cents, code, category_id in (
+        ("2026-01-10", 100000, "rbc", None),
+        ("2026-01-12", -25050, "dbc", None),
+        ("2026-01-15", -30000, "fe", None),
+        ("2026-02-03", -20000, "pi", agua),
+    ):
+        services.movements.create(
+            MovementDraft(date.fromisoformat(iso), "Movimento fictício", cents,
+                          MovementType(code), category_id)
+        )

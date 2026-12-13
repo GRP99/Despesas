@@ -37,6 +37,13 @@ class BatchRepository:
             return None
         return row["id"], json.loads(row["result_json"] or "{}")
 
+    def migration_results(self) -> list[tuple[int, dict]]:
+        """The id and decoded result of every migration batch, oldest first."""
+        rows = self._db.conn.execute(
+            "SELECT id, result_json FROM import_batches WHERE kind = 'migration' ORDER BY id"
+        ).fetchall()
+        return [(row["id"], json.loads(row["result_json"] or "{}")) for row in rows]
+
     def has_records(self) -> bool:
         """Any movement, adjustment or import batch. Category configurations do not count."""
         row = self._db.conn.execute(
