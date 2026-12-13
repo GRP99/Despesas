@@ -54,6 +54,7 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
         SESSION_COOKIE_SAMESITE="Strict",
         MAX_CONTENT_LENGTH=50 * 1024 * 1024,
         MAX_FORM_PARTS=100_000,
+        WTF_CSRF_TIME_LIMIT=None,
         TESTING=config.testing,
     )
     app.url_map.converters["year"] = YearConverter

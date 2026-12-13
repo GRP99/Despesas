@@ -17,6 +17,9 @@
           <form action="/ir" method="get" class="year-selector">
             <label>Ano / Geral
               <select name="valor" data-auto-submit>
+                {%- if year is none and request.path != "/geral" %}
+                <option value="" selected disabled>Escolher…</option>
+                {%- endif %}
                 {%- for y in years %}
                 <option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>
                 {%- endfor %}

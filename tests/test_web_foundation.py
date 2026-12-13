@@ -90,6 +90,7 @@ def test_app_config(app):
     assert app.config["SESSION_COOKIE_SAMESITE"] == "Strict"
     assert app.config["MAX_CONTENT_LENGTH"] == 50 * 1024 * 1024
     assert app.config["MAX_FORM_PARTS"] == 100000
+    assert app.config["WTF_CSRF_TIME_LIMIT"] is None
     assert app.config["TESTING"] is True
 
 
@@ -123,6 +124,30 @@ def test_year_selector_lists_years_and_geral(client):
     assert "<noscript>" in html
 
 
+PLACEHOLDER = '<option value="" selected disabled>Escolher…</option>'
+
+
+def test_year_selector_shows_placeholder_without_a_year(client):
+    html = client.get("/dados").text
+    select = html[html.index('<select name="valor"') : html.index("</select>")]
+    assert select.count("<option") == select.count("</option>")
+    assert PLACEHOLDER in select
+    assert select.index(PLACEHOLDER) < select.index('<option value="2026">')
+    assert select.count(" selected") == 1
+
+
+def test_year_selector_has_no_placeholder_on_geral(app, client):
+    @app.get("/geral")
+    def general_page():
+        from flask import render_template_string
+
+        return render_template_string('{% extends "base.html" %}')
+
+    html = client.get("/geral").text
+    assert "Escolher…" not in html
+    assert '<option value="geral" selected>Geral</option>' in html
+
+
 def test_tabs_mark_the_active_tab_when_a_year_is_selected(app, client):
     @app.get("/ano/<year:year>/teste")
     def tab_page(year):
@@ -135,6 +160,7 @@ def test_tabs_mark_the_active_tab_when_a_year_is_selected(app, client):
 
     html = client.get("/ano/2026/teste").text
     assert '<option value="2026" selected>2026</option>' in html
+    assert "Escolher…" not in html
     assert '<a href="/ano/2026/categorias" aria-current="page">Categorias</a>' in html
     assert '<a href="/ano/2026/movimentos">Movimentos</a>' in html
     assert 'href="/ano/2026/resumo"' in html and 'href="/ano/2026/importar"' in html
