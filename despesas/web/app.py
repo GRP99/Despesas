@@ -67,11 +67,13 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
     app.add_template_filter(format_eur, "eur")
     app.add_template_filter(format_pt_date, "pt_date")
 
+    from despesas.web.categories import bp as categories_bp
     from despesas.web.movements import bp as movements_bp
     from despesas.web.reports import bp as reports_bp
 
     app.register_blueprint(movements_bp)
     app.register_blueprint(reports_bp)
+    app.register_blueprint(categories_bp)
 
     @app.context_processor
     def navigation():

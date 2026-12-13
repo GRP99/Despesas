@@ -8,6 +8,7 @@ EMPTY_DB_PAGES = [
     "/ano/2026/resumo",
     "/geral",
     "/ano/2026/categorias",
+    "/ano/2026/categorias/gerir",
 ]
 
 

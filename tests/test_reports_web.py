@@ -204,7 +204,7 @@ def test_category_page_shows_net_row_and_type_totals(client, services):
     assert block_totals(html)["total-financeiro"] == {
         "Despesas": "-100,00 €", "Rendimentos": "20,00 €", "Lucro": "-80,00 €"
     }
-    assert COLUMN_HEADER.findall(html)[:14] == ["Categoria", *MONTHS, "Total / Fecho"]
+    assert COLUMN_HEADER.findall(html)[:14] == ["Categoria", *MONTHS, "Total"]
 
 
 def test_category_page_shows_three_total_blocks(client, services):

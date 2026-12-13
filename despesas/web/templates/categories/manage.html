@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Gerir categorias {{ year }} | Despesas{% endblock %}
+{% block content %}
+{%- macro field_attrs(name) -%}
+name="{{ name }}" id="{{ name }}"{% if form.errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{%- endmacro %}
+{%- macro field_error(name) -%}
+{% if form.errors[name] %}<span class="field-error" id="{{ name }}-error">{{ form.errors[name] }}</span>{% endif %}
+{%- endmacro %}
+<div class="heading">
+  <div>
+    <h1>Gerir categorias de {{ year }}</h1>
+    <p class="hint">As alterações valem só para {{ year }}. Os outros anos mantêm os seus nomes, grupos e ordem.</p>
+  </div>
+  <div class="actions">
+    <a class="button" href="{{ manage_url }}?nova=1">Nova categoria</a>
+    <a class="button" href="{{ manage_url }}?novo_grupo=1">Novo grupo</a>
+    <a class="button" href="/ano/{{ year }}/categorias">Voltar a Categorias</a>
+  </div>
+</div>
+
+{%- for message in get_flashed_messages() %}
+<div class="rule" role="status">{{ message }}</div>
+{%- endfor %}
+
+{%- if form %}
+{%- if form.errors %}
+<div class="rule alert" role="alert">Corrija os campos assinalados e reveja de novo.</div>
+{%- endif %}
+<form class="panel pad" method="post" action="{{ manage_url }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="alvo" value="{{ form.target }}">
+  <input type="hidden" name="id" value="{{ form.target_id if form.target_id is not none else '' }}">
+  {%- if form.target == "categoria" %}
+  <h2>{{ "Editar categoria" if form.target_id is not none else "Nova categoria" }}</h2>
+  <div class="form-grid">
+    <label for="nome">Nome
+      <input {{ field_attrs("nome") }} value="{{ form.values.nome }}" autocomplete="off" required>
+      {{ field_error("nome") }}
+    </label>
+    <label for="grupo">Grupo
+      <select {{ field_attrs("grupo") }}>
+        {%- for section, section_label in sections.items() %}
+        <optgroup label="{{ section_label }}">
+          {%- for group in groups if group.section == section %}
+          <option value="{{ group.group_id }}"{% if form.values.grupo == group.group_id|string %} selected{% endif %}>{{ group.label }}</option>
+          {%- endfor %}
+        </optgroup>
+        {%- endfor %}
+      </select>
+      {{ field_error("grupo") }}
+    </label>
+    <label for="ordem">Ordem
+      <input {{ field_attrs("ordem") }} value="{{ form.values.ordem }}" inputmode="numeric" autocomplete="off" required>
+      {{ field_error("ordem") }}
+    </label>
+    <label class="check" for="ativa">
+      <input type="checkbox" name="ativa" value="1"{% if form.values.ativa == "1" %} checked{% endif %} id="ativa">
+      Ativa (desmarque para arquivar em {{ year }})
+    </label>
+  </div>
+  {%- else %}
+  <h2>{{ "Editar grupo" if form.target_id is not none else "Novo grupo" }}</h2>
+  <div class="form-grid">
+    <label for="nome">Nome
+      <input {{ field_attrs("nome") }} value="{{ form.values.nome }}" autocomplete="off" required>
+      {{ field_error("nome") }}
+    </label>
+    {%- if form.target_id is none %}
+    <label for="seccao">Secção
+      <select {{ field_attrs("seccao") }}>
+        {%- for section, section_label in sections.items() %}
+        <option value="{{ section }}"{% if form.values.seccao == section %} selected{% endif %}>{{ section_label }}</option>
+        {%- endfor %}
+      </select>
+      {{ field_error("seccao") }}
+    </label>
+    {%- endif %}
+    <label for="ordem">Ordem dentro da secção
+      <input {{ field_attrs("ordem") }} value="{{ form.values.ordem }}" inputmode="numeric" autocomplete="off" required>
+      {{ field_error("ordem") }}
+    </label>
+  </div>
+  {%- endif %}
+  <div class="actions">
+    <button type="submit" name="acao" value="revisar" class="primary">Rever alterações</button>
+    <a class="button" href="{{ manage_url }}">Cancelar</a>
+  </div>
+</form>
+{%- endif %}
+
+<div class="panel">
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Categoria</th>
+        <th scope="col">Ordem</th>
+        <th scope="col">Estado</th>
+        <th scope="col"><span class="visually-hidden">Ações</span></th>
+      </tr>
+    </thead>
+    {%- for group in groups %}
+    <tbody>
+      <tr>
+        <th scope="rowgroup" colspan="3">{{ group.label }} · {{ sections[group.section] }} · ordem {{ group.sort_order }}</th>
+        <td class="actions"><a href="{{ manage_url }}?grupo={{ group.group_id }}">Editar grupo</a></td>
+      </tr>
+      {%- for category in group.categories %}
+      <tr>
+        <td>{{ category.name }}</td>
+        <td>{{ category.sort_order }}</td>
+        <td>{{ "Ativa" if category.active else "Arquivada" }}</td>
+        <td class="actions">
+          <a href="{{ manage_url }}?categoria={{ category.category_id }}">Editar</a>
+          <a href="/ano/{{ year }}/categorias/{{ category.category_id }}/apagar">Apagar</a>
+        </td>
+      </tr>
+      {%- else %}
+      <tr><td colspan="4" class="hint">Sem categorias neste grupo.</td></tr>
+      {%- endfor %}
+    </tbody>
+    {%- endfor %}
+  </table>
+  </div>
+</div>
+{% endblock %}

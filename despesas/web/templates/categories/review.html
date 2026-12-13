@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Rever alterações {{ year }} | Despesas{% endblock %}
+{% block content %}
+<h1>Rever alterações de {{ year }}</h1>
+<p class="hint">Ainda nada foi guardado. Confirme para guardar em {{ year }}. Os outros anos não mudam.</p>
+<div class="panel">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">{{ "Categoria" if target == "categoria" else "Grupo" }}</th>
+        <th scope="col">Antes</th>
+        <th scope="col">Depois</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for label, before, after in rows %}
+      <tr>
+        <th scope="row">{{ label }}</th>
+        <td>{{ before if before else "(novo)" }}</td>
+        <td>{{ after }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  <form class="actions pad" method="post" action="{{ manage_url }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="alvo" value="{{ target }}">
+    <input type="hidden" name="id" value="{{ target_id if target_id is not none else '' }}">
+    {%- for name, value in values.items() if value %}
+    <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {%- endfor %}
+    <button type="submit" name="acao" value="confirmar" class="primary">Confirmar e guardar</button>
+    <button type="submit" name="acao" value="corrigir">Corrigir</button>
+    <a class="button" href="{{ manage_url }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

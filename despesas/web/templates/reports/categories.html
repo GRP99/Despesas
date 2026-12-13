@@ -16,7 +16,7 @@
 <div class="panel">
   {% call matrix.region("Categorias de " ~ year ~ ", deslocar horizontalmente") %}
   <table class="matrix">
-    {{ matrix.head("Categoria", months + ("Total / Fecho",)) }}
+    {{ matrix.head("Categoria", months + ("Total",)) }}
     {%- for groups in sections %}
     {%- for group in groups %}
     <tbody>
