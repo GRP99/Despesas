@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import html
+import io
 import re
 
 import pytest
+from flask import request
 
 EVIL_ORIGIN = "http://evil.example"
 
@@ -88,7 +91,8 @@ def test_security_headers(client):
 def test_app_config(app):
     assert len(app.config["SECRET_KEY"]) >= 32
     assert app.config["SESSION_COOKIE_SAMESITE"] == "Strict"
-    assert app.config["MAX_CONTENT_LENGTH"] == 50 * 1024 * 1024
+    assert app.config["MAX_CONTENT_LENGTH"] == 50_000_000
+    assert app.config["MAX_FORM_MEMORY_SIZE"] == 20 * 1024 * 1024
     assert app.config["MAX_FORM_PARTS"] == 100000
     assert app.config["WTF_CSRF_TIME_LIMIT"] is None
     assert app.config["TESTING"] is True
@@ -185,3 +189,31 @@ def test_year_selector_targets(client, value, target):
 
 def test_year_selector_without_value_goes_home(client):
     assert client.get("/ir").headers["Location"] == "/"
+
+
+def _add_form_rule(app):
+    app.add_url_rule(
+        "/teste-limite", "teste_limite", lambda: str(len(request.form)), methods=["POST"]
+    )
+
+
+def test_oversized_upload_names_the_applied_limit_in_decimal_mb(app, client, csrf_post):
+    _add_form_rule(app)
+    app.config["MAX_CONTENT_LENGTH"] = 2_000_000
+    r = csrf_post(
+        client,
+        "/teste-limite",
+        {"ficheiro": (io.BytesIO(b"x" * 2_100_000), "grande.csv")},
+        content_type="multipart/form-data",
+    )
+    assert r.status_code == 413
+    assert "O ficheiro é demasiado grande. Limite: 2 MB." in html.unescape(r.text)
+
+
+def test_oversized_form_field_says_the_form_is_too_large(app, client, csrf_post):
+    _add_form_rule(app)
+    app.config["MAX_FORM_MEMORY_SIZE"] = 1_000
+    r = csrf_post(client, "/teste-limite", {"texto": "x" * 2_000}, content_type="multipart/form-data")
+    assert r.status_code == 413
+    page = html.unescape(r.text)
+    assert "O formulário é demasiado grande." in page and "ficheiro" not in page

@@ -55,7 +55,8 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
     app.config.update(
         SECRET_KEY=secrets.token_hex(32),
         SESSION_COOKIE_SAMESITE="Strict",
-        MAX_CONTENT_LENGTH=50 * 1024 * 1024,
+        MAX_CONTENT_LENGTH=50_000_000,
+        MAX_FORM_MEMORY_SIZE=20 * 1024 * 1024,
         MAX_FORM_PARTS=100_000,
         WTF_CSRF_TIME_LIMIT=None,
         TESTING=config.testing,
@@ -76,12 +77,16 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
 
     @app.errorhandler(RequestEntityTooLarge)
     def too_large(error: RequestEntityTooLarge):
-        megabytes = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
-        return render_template(
-            "error.html",
-            title="Ficheiro demasiado grande",
-            message=f"O ficheiro é demasiado grande. Limite: {megabytes} MB.",
-        ), 413
+        limit = request.max_content_length
+        length = request.content_length
+        upload = request.mimetype == "multipart/form-data"
+        if upload and limit is not None and length is not None and length > limit:
+            title = "Ficheiro demasiado grande"
+            message = f"O ficheiro é demasiado grande. Limite: {limit // 1_000_000} MB."
+        else:
+            title = "Formulário demasiado grande"
+            message = "O formulário é demasiado grande."
+        return render_template("error.html", title=title, message=message), 413
 
     app.add_template_filter(format_eur, "eur")
     app.add_template_filter(format_pt_date, "pt_date")

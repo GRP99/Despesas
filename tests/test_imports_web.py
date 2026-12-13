@@ -298,6 +298,20 @@ def test_four_hundred_row_preview_post_is_accepted(client, services):
     assert len(stored_movements(services)) == 400
 
 
+def test_three_thousand_row_preview_with_long_descriptions_is_accepted(client, services):
+    lines = [
+        f"{n % 28 + 1:02d}/03/2026;{f'Compra {n:04d} ' + 'x' * 120};-{n},00" for n in range(1, 3001)
+    ]
+    token = staged(client, csv_bytes(*lines))
+    long_text = "D" * 120
+    overrides = {f"rows-{i}-description": f"{long_text}{i}" for i in range(3000)}
+    form = {**preview_form(services, token, **overrides), "acao": "recalcular"}
+    assert len(form) >= 3000 * 6
+    r = post(client, f"/ano/2026/importar/{token}/previa", form)
+    assert r.status_code == 302, text(r)
+    assert state(services, token)["rows"][2999]["description"] == f"{long_text}2999"
+
+
 def test_script_in_description_is_escaped_in_preview(client, services):
     token = staged(client, csv_bytes("02/01/2026;<script>alert(1)</script>;-1,00"))
     r = client.get(f"/ano/2026/importar/{token}/previa")
