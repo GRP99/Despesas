@@ -1,5 +1,9 @@
 # Despesas
 
+[![Tests](https://github.com/GRP99/Despesas/actions/workflows/tests.yml/badge.svg)](https://github.com/GRP99/Despesas/actions/workflows/tests.yml)
+[![CodeQL](https://github.com/GRP99/Despesas/actions/workflows/codeql.yml/badge.svg)](https://github.com/GRP99/Despesas/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A local web app that replaces the `Despesas.xlsm` workbook. It records movements, shows the
 annual reports, `Geral` and `Categorias`, imports monthly bank statements, and keeps everything
 in one SQLite file on your computer. The interface is in Portuguese.
@@ -143,3 +147,13 @@ the repository.
 
 The acceptance criteria and their covering tests are in
 [docs/acceptance-matrix.md](docs/acceptance-matrix.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](.github/CONTRIBUTING.md) and the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+Report security problems privately as described in [SECURITY.md](.github/SECURITY.md).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE)

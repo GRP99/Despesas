@@ -89,4 +89,5 @@ Dependencies point inward. Keep each module focused.
 ## Commits
 
 Imperative subject under 50 characters, no trailing period, one logical change per
-commit. Stage files by explicit path; never stage private files.
+commit. Stage files by explicit path; never stage private files. Add user-visible changes
+to `CHANGELOG.md` under `Unreleased`. Contribution rules are in `.github/CONTRIBUTING.md`.
