@@ -1,5 +1,7 @@
 """Opening balances and balance corrections."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal

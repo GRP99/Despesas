@@ -85,6 +85,16 @@ def test_pre_migration_backup_is_written(tmp_path):
     migrated.close()
 
 
+def test_fresh_database_runs_migrations_past_base_version(tmp_path, monkeypatch):
+    monkeypatch.setattr("despesas.storage.database.SCHEMA_VERSION", 2)
+    database = Database.open(
+        tmp_path / "fresh.db", target=2, migrations={2: lambda c: c.execute("create table x(i)")}
+    )
+    assert database.conn.execute("select value from schema_meta").fetchone()[0] == "2"
+    assert database.conn.execute("select count(*) from x").fetchone()[0] == 0
+    database.close()
+
+
 def test_movement_category_must_exist_in_its_year(db):
     seed_category(db, category_id=1, year=2025)
     with pytest.raises(sqlite3.IntegrityError):

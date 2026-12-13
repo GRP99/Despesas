@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from despesas.domain.names import fold
-from despesas.storage.schema import MIGRATIONS, SCHEMA_VERSION, create_schema
+from despesas.storage.schema import BASE_VERSION, MIGRATIONS, SCHEMA_VERSION, create_schema
 
 __all__ = [
     "MIGRATIONS",
@@ -95,9 +95,9 @@ class Database:
                 create_schema(conn)
                 conn.execute(
                     "INSERT INTO schema_meta(key, value) VALUES ('schema_version', ?)",
-                    (str(SCHEMA_VERSION),),
+                    (str(BASE_VERSION),),
                 )
-            current = SCHEMA_VERSION
+            current = BASE_VERSION
         steps = range(current + 1, target + 1)
         missing = [version for version in steps if version not in migrations]
         if missing:

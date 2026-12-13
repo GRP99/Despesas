@@ -7,6 +7,8 @@ from types import MappingProxyType
 from despesas.domain.money import MAX_YEAR, MIN_YEAR
 from despesas.domain.movement_types import Account, MovementType
 
+BASE_VERSION = 1
+"""The version `STATEMENTS` builds. Later versions come from `MIGRATIONS`."""
 SCHEMA_VERSION = 1
 
 Migration = Callable[[sqlite3.Connection], None]
