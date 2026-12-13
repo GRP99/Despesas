@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Apagar movimento | Despesas{% endblock %}
+{% block content %}
+<h1>Apagar movimento</h1>
+<p class="hint">Confirme que quer apagar este movimento. Os relatórios e saldos seguintes são recalculados.</p>
+<div class="panel">
+  <table>
+    <tbody>
+      <tr><th scope="row">Data</th><td>{{ movement.date|pt_date }}</td></tr>
+      <tr><th scope="row">Descrição</th><td>{{ movement.description }}</td></tr>
+      <tr><th scope="row">Tipo</th><td>{{ types[movement.type] }}</td></tr>
+      <tr><th scope="row">Categoria</th><td>{{ movement.category_name if movement.category_id is not none else "Sem categoria" }}</td></tr>
+      <tr><th scope="row">Valor</th><td class="money{% if movement.cents < 0 %} negative{% endif %}">{{ movement.cents|eur }}</td></tr>
+    </tbody>
+  </table>
+  <form class="actions pad" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="primary">Apagar definitivamente</button>
+    <a class="button" href="{{ url_for('movements.list_movements', year=year) }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

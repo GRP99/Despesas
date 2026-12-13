@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Movimentos {{ year }} | Despesas{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{% if all_years %}Movimentos de todos os anos{% else %}Movimentos de {{ year }}{% endif %}</h1>
+    <p class="hint">Registe os movimentos do mês. Consulte o histórico por descrição ou categoria.</p>
+  </div>
+  <a class="button primary" href="{{ url_for('movements.new_movement', year=year) }}">Novo movimento</a>
+</div>
+
+<div class="panel">
+  <form class="filters" method="get" action="{{ url_for('movements.list_movements', year=year) }}">
+    <label>Mês
+      <select name="mes">
+        <option value="">Todos os meses</option>
+        {%- for name in months %}
+        <option value="{{ loop.index }}"{% if args.mes == loop.index|string %} selected{% endif %}>{{ name }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <label>De<input name="de" value="{{ args.de }}" placeholder="dd/mm/aaaa" inputmode="numeric" size="10"></label>
+    <label>Até<input name="ate" value="{{ args.ate }}" placeholder="dd/mm/aaaa" inputmode="numeric" size="10"></label>
+    <label class="search">Descrição<input type="search" name="q" value="{{ args.q }}" placeholder="Pesquisar, por exemplo, supermercado"></label>
+    <label>Tipo
+      <select name="tipo">
+        <option value="">Todos</option>
+        {%- for kind, label in types.items() %}
+        <option value="{{ kind.value }}"{% if args.tipo == kind.value %} selected{% endif %}>{{ label }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <label>Categoria
+      <select name="categoria">
+        <option value="">Todas</option>
+        <option value="sem"{% if args.categoria == "sem" %} selected{% endif %}>Sem categoria</option>
+        {%- for group in groups if group.categories %}
+        <optgroup label="{{ group.label }}">
+          {%- for category in group.categories %}
+          <option value="{{ category.category_id }}"{% if args.categoria == category.category_id|string %} selected{% endif %}>{{ category.name }}{% if not category.active %} (arquivada){% endif %}</option>
+          {%- endfor %}
+        </optgroup>
+        {%- endfor %}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="todos" value="1"{% if all_years %} checked{% endif %}> Todos os anos</label>
+    {%- if args.ordem %}<input type="hidden" name="ordem" value="{{ args.ordem }}">{% endif %}
+    {%- if args.dir %}<input type="hidden" name="dir" value="{{ args.dir }}">{% endif %}
+    <button type="submit">Filtrar</button>
+    <a href="{{ url_for('movements.list_movements', year=year) }}">Limpar filtros</a>
+  </form>
+
+  <p class="summary" role="status">
+    {{ result.total_count }} movimento{% if result.total_count != 1 %}s{% endif %}
+    · Total filtrado: <span class="money{% if result.total_cents < 0 %} negative{% endif %}">{{ result.total_cents|eur }}</span>
+  </p>
+
+  {%- if result.rows %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          {%- for name, label in (("data", "Data"), ("descricao", "Descrição"), ("tipo", "Tipo")) %}
+          <th{% if name == sort_name %} aria-sort="{{ 'descending' if descending else 'ascending' }}"{% endif %}><a href="{{ sort_url(name) }}">{{ label }}</a></th>
+          {%- endfor %}
+          <th>Categoria</th>
+          <th class="money"{% if sort_name == "valor" %} aria-sort="{{ 'descending' if descending else 'ascending' }}"{% endif %}><a href="{{ sort_url('valor') }}">Valor</a></th>
+          <th><span class="visually-hidden">Ações</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for m in result.rows %}
+        <tr data-id="{{ m.id }}">
+          <td>{{ m.date|pt_date }}</td>
+          <td><a href="{{ search_url(q=m.description) }}" title="Procurar esta descrição em todos os anos">{{ m.description }}</a></td>
+          <td>{{ types[m.type] }}</td>
+          <td>
+            {%- if m.category_id is none %}
+            <a href="{{ search_url(categoria='sem') }}" title="Procurar movimentos sem categoria em todos os anos">Sem categoria</a>
+            {%- else %}
+            <a href="{{ search_url(categoria=m.category_id) }}" title="Procurar esta categoria em todos os anos">{{ m.category_name }}</a>
+            {%- endif %}
+          </td>
+          <td class="money{% if m.cents < 0 %} negative{% endif %}">{{ m.cents|eur }}</td>
+          <td class="actions">
+            <a href="{{ url_for('movements.edit_movement', movement_id=m.id) }}">Editar</a>
+            <a href="{{ url_for('movements.delete_movement', movement_id=m.id) }}">Apagar</a>
+          </td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {%- else %}
+  <div class="pad">
+    {%- if filtered %}
+    <p><strong>Nenhum movimento corresponde aos filtros.</strong></p>
+    <p>Altere ou <a href="{{ url_for('movements.list_movements', year=year) }}">limpe os filtros</a>, marque «Todos os anos» para pesquisar o histórico, ou use <a href="{{ url_for('movements.new_movement', year=year) }}">Novo movimento</a> para registar um movimento.</p>
+    {%- else %}
+    <p><strong>Ainda não há movimentos em {{ year }}.</strong></p>
+    <p>Use <a href="{{ url_for('movements.new_movement', year=year) }}">Novo movimento</a> para registar o primeiro, ou importe um extrato. Para pesquisar outros anos, use os filtros acima com «Todos os anos».</p>
+    {%- endif %}
+  </div>
+  {%- endif %}
+
+  {%- if pages > 1 %}
+  <div class="pagination" role="navigation" aria-label="Páginas">
+    {%- if page > 1 %}<a href="{{ page_url(page - 1) }}">Anterior</a>{% endif %}
+    <span>Página {{ page }} de {{ pages }}</span>
+    {%- if page < pages %}<a href="{{ page_url(page + 1) }}">Seguinte</a>{% endif %}
+  </div>
+  {%- endif %}
+</div>
+<p class="note">Valores com sinal: saídas de dinheiro são negativas. Clique numa descrição ou categoria para a procurar em todos os anos.</p>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} | Despesas{% endblock %}
+{% block content %}
+{%- macro field_attrs(name) -%}
+name="{{ name }}" id="{{ name }}"{% if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
+{%- endmacro %}
+{%- macro field_error(name) -%}
+{% if errors[name] %}<span class="field-error" id="{{ name }}-error">{{ errors[name] }}</span>{% endif %}
+{%- endmacro %}
+<h1>{{ title }}</h1>
+<p class="hint">O mês e o ano resultam da data. Use valores negativos para saídas de dinheiro.</p>
+
+{%- if stale %}
+<div class="rule alert" role="alert">
+  Este movimento foi alterado entretanto. Os valores que escreveu continuam abaixo.
+  <a href="{{ url_for('movements.edit_movement', movement_id=movement.id) }}">Recarregar o movimento</a> para ver a versão guardada.
+</div>
+{%- elif errors %}
+<div class="rule alert" role="alert">Corrija os campos assinalados e guarde de novo.</div>
+{%- endif %}
+
+<form class="panel pad" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {%- if movement %}
+  <input type="hidden" name="version" value="{{ version }}">
+  {%- endif %}
+  <div class="form-grid">
+    <label for="date">Data
+      <input {{ field_attrs("date") }} value="{{ values.date }}" placeholder="dd/mm/aaaa" inputmode="numeric" autocomplete="off" required>
+      {{ field_error("date") }}
+    </label>
+    <label for="amount">Valor (€)
+      <input {{ field_attrs("amount") }} value="{{ values.amount }}" placeholder="-31,50" inputmode="decimal" autocomplete="off" required>
+      {{ field_error("amount") }}
+    </label>
+    <label for="description" class="wide">Descrição
+      <input {{ field_attrs("description") }} value="{{ values.description }}" placeholder="Compra, pagamento ou recebimento" required>
+      {{ field_error("description") }}
+    </label>
+    <label for="type">Tipo
+      <select {{ field_attrs("type") }}>
+        {%- for kind, label in types.items() %}
+        <option value="{{ kind.value }}"{% if values.type == kind.value %} selected{% endif %}>{{ label }}</option>
+        {%- endfor %}
+      </select>
+      {{ field_error("type") }}
+    </label>
+    <label for="category">Categoria
+      <select {{ field_attrs("category") }}>
+        <option value="">Sem categoria</option>
+        {%- for group_label, items in category_groups %}
+        {%- if group_label %}
+        <optgroup label="{{ group_label }}">
+        {%- endif %}
+          {%- for value, label in items %}
+          <option value="{{ value }}"{% if values.category == value %} selected{% endif %}>{{ label }}</option>
+          {%- endfor %}
+        {%- if group_label %}
+        </optgroup>
+        {%- endif %}
+        {%- endfor %}
+      </select>
+      {{ field_error("category") }}
+    </label>
+  </div>
+  <div class="actions">
+    <button type="submit" class="primary">Guardar</button>
+    <a class="button" href="{{ url_for('movements.list_movements', year=year) }}">Cancelar</a>
+    {%- if movement %}
+    <a href="{{ url_for('movements.delete_movement', movement_id=movement.id) }}">Apagar movimento</a>
+    {%- endif %}
+  </div>
+</form>
+{% endblock %}

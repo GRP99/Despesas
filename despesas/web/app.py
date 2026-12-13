@@ -11,7 +11,7 @@ from flask import Flask, g, redirect, render_template, request, session
 from werkzeug.routing import BaseConverter, ValidationError
 
 from despesas.config import AppConfig
-from despesas.domain.money import MAX_YEAR, MIN_YEAR
+from despesas.domain.money import MAX_YEAR, MIN_YEAR, format_eur, format_pt_date
 from despesas.services.container import build_services
 from despesas.storage.database import Database
 from despesas.web.security import init_security
@@ -64,6 +64,12 @@ def create_app(config: AppConfig, *, clock: Callable[[], date] = date.today) -> 
     weakref.finalize(app, services.db.close)
 
     init_security(app, config.port)
+    app.add_template_filter(format_eur, "eur")
+    app.add_template_filter(format_pt_date, "pt_date")
+
+    from despesas.web.movements import bp as movements_bp
+
+    app.register_blueprint(movements_bp)
 
     @app.context_processor
     def navigation():
