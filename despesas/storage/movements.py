@@ -168,14 +168,21 @@ class MovementRepository:
     def __init__(self, db: Database) -> None:
         self._db = db
 
-    def add(self, draft: MovementDraft, *, batch_id: int | None = None) -> int:
+    def add(
+        self,
+        draft: MovementDraft,
+        *,
+        batch_id: int | None = None,
+        legacy_type: str | None = None,
+    ) -> int:
         values = _values(draft)
         now = _now()
         with self._db.transaction() as conn:
             cursor = conn.execute(
                 "INSERT INTO movements(date, description, cents, type, category_id,"
-                " batch_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (*values, batch_id, now, now),
+                " batch_id, legacy_type, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (*values, batch_id, legacy_type, now, now),
             )
         return cursor.lastrowid
 

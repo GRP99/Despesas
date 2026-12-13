@@ -103,10 +103,15 @@ class CategoryConfigService:
         )
         return YearLayout(year, groups)
 
-    def add_group(self, year: int, label: str, section: Section) -> int:
+    def add_group(
+        self, year: int, label: str, section: Section, *, group_id: int | None = None
+    ) -> int:
+        """`group_id` adds a version of an existing identity, e.g. to link years."""
         label = _required(label, "O nome do grupo")
         with self._db.transaction():
-            return self._repo.add_group(year, label, section, self._repo.next_group_order(year))
+            return self._repo.add_group(
+                year, label, section, self._repo.next_group_order(year), group_id=group_id
+            )
 
     def update_group(
         self,
@@ -126,13 +131,20 @@ class CategoryConfigService:
                 group = replace(group, sort_order=sort_order)
             self._repo.save_group(group)
 
-    def add_category(self, year: int, name: str, group_id: int) -> int:
+    def add_category(
+        self, year: int, name: str, group_id: int, *, category_id: int | None = None
+    ) -> int:
+        """`category_id` adds a version of an existing identity, e.g. to link years."""
         name = _required(name, "O nome da categoria")
         with self._db.transaction():
             self._check_group(year, group_id)
             self._check_unique(year, name, None)
             return self._repo.add_category(
-                year, name, group_id, self._repo.next_category_order(year)
+                year,
+                name,
+                group_id,
+                self._repo.next_category_order(year),
+                category_id=category_id,
             )
 
     def update_category(

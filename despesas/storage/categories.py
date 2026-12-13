@@ -130,9 +130,19 @@ class CategoryRepository:
         ).fetchone()
         return row[0]
 
-    def add_group(self, year: int, label: str, section: Section, sort_order: int) -> int:
+    def add_group(
+        self,
+        year: int,
+        label: str,
+        section: Section,
+        sort_order: int,
+        *,
+        group_id: int | None = None,
+    ) -> int:
+        """A new identity, or a version of the existing `group_id`."""
         with self._db.transaction() as conn:
-            group_id = conn.execute("INSERT INTO groups DEFAULT VALUES").lastrowid
+            if group_id is None:
+                group_id = conn.execute("INSERT INTO groups DEFAULT VALUES").lastrowid
             conn.execute(
                 "INSERT INTO group_years(group_id, year, label, section, sort_order)"
                 " VALUES (?, ?, ?, ?, ?)",
@@ -140,9 +150,19 @@ class CategoryRepository:
             )
         return group_id
 
-    def add_category(self, year: int, name: str, group_id: int, sort_order: int) -> int:
+    def add_category(
+        self,
+        year: int,
+        name: str,
+        group_id: int,
+        sort_order: int,
+        *,
+        category_id: int | None = None,
+    ) -> int:
+        """A new identity, or a version of the existing `category_id`."""
         with self._db.transaction() as conn:
-            category_id = conn.execute("INSERT INTO categories DEFAULT VALUES").lastrowid
+            if category_id is None:
+                category_id = conn.execute("INSERT INTO categories DEFAULT VALUES").lastrowid
             conn.execute(
                 "INSERT INTO category_years"
                 "(category_id, year, name, name_key, group_id, sort_order, active)"

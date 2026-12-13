@@ -183,7 +183,7 @@ def evaluate_migration(
     accepted: list[AcceptedDifference] = []
     if not review.open:
         entries = [_ledger(p.draft) for p in planned if p.draft is not None]
-        start = _opening_date(snapshot)
+        start = opening_date(snapshot)
         base = [Adjustment(start, o.account, o.cents) for o in openings if start is not None]
         base += [Adjustment(c.date, c.account, c.cents) for c in corrections]
         extra, accepted = _discrepancies(snapshot, entries, base, review)
@@ -759,7 +759,7 @@ def _summaries(
 # Discrepancies against the annual sheets
 
 
-def _opening_date(snapshot: WorkbookSnapshot) -> date | None:
+def opening_date(snapshot: WorkbookSnapshot) -> date | None:
     """Dec 31 before the first workbook year."""
     years = {row.year for row in snapshot.rows}
     years |= {key.year for key in snapshot.expected.values if key.area == "annual"}
