@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 Cents = int
 
@@ -14,6 +14,7 @@ _PT_DATE = re.compile(r"([0-9]{2})/([0-9]{2})/([0-9]{4})")
 _STRIPPED = ("€", " ", "\u00a0")
 _MINUS_SIGNS = ("-", "\u2212")
 _CENT = Decimal("0.01")
+MAX_INTEGER_DIGITS = 15
 
 
 class AmountError(ValueError):
@@ -22,6 +23,10 @@ class AmountError(ValueError):
 
 class AmbiguousAmount(AmountError):
     """A lone non-decimal separator before exactly 3 digits."""
+
+
+class AmountTooLarge(AmountError):
+    """The integer part has more digits than any accepted amount."""
 
 
 class DateError(ValueError):
@@ -38,7 +43,10 @@ def parse_amount(text: str, decimal_separator: str = ",") -> Decimal:
     if decimal_separator not in (",", "."):
         raise ValueError(f"Separador decimal inválido: {decimal_separator!r}")
     negative, body = _split_sign(_clean(text))
-    value = Decimal(_normalize_separators(body, decimal_separator))
+    normalized = _normalize_separators(body, decimal_separator)
+    if len(normalized.split(".")[0].lstrip("0")) > MAX_INTEGER_DIGITS:
+        raise AmountTooLarge("Valor demasiado grande.")
+    value = Decimal(normalized)
     return -value if negative else value
 
 
@@ -94,7 +102,10 @@ def _digits(part: str, context: str) -> str:
 
 
 def to_cents(value: Decimal) -> RoundedCents:
-    quantized = value.quantize(_CENT, rounding=ROUND_HALF_UP)
+    try:
+        quantized = value.quantize(_CENT, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise AmountTooLarge("Valor demasiado grande.") from exc
     return RoundedCents(int(quantized * 100), quantized != value)
 
 

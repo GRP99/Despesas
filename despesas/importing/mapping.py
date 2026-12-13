@@ -11,6 +11,7 @@ from typing import Literal
 from despesas.domain.money import (
     AmbiguousAmount,
     AmountError,
+    AmountTooLarge,
     DateError,
     check_year,
     format_eur,
@@ -213,5 +214,7 @@ def _amount(cell: Cell, separator: str, field: str) -> Decimal:
         return parse_amount(cell, separator)
     except AmbiguousAmount as exc:
         raise _Issue(f"{field} ambíguo: {cell}. Confirme o separador decimal.") from exc
+    except AmountTooLarge as exc:
+        raise _Issue(OUT_OF_RANGE) from exc
     except AmountError as exc:
         raise _Issue(f"{field} inválido: {cell}.") from exc

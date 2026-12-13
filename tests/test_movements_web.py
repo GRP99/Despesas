@@ -298,6 +298,16 @@ def test_create_invalid_keeps_values_and_shows_field_error(client, services, csr
     assert services.movement_repo.search(MovementFilter()).total_count == 0
 
 
+def test_create_with_overlong_amount_is_a_field_error(client, services, csrf_post):
+    amount = "1" * 30
+    r = csrf_post(client, "/ano/2026/movimentos/novo",
+                  form(amount=amount, description="Compra longa"))
+    assert r.status_code == 200
+    assert "Use um valor inferior a 1.000.000.000,00 €" in r.text
+    assert f'value="{amount}"' in r.text and 'value="Compra longa"' in r.text
+    assert services.movement_repo.search(MovementFilter()).total_count == 0
+
+
 def test_create_date_out_of_range_shows_message(client, services, csrf_post):
     html = csrf_post(client, "/ano/2026/movimentos/novo", form(date="01/01/1989")).text
     assert "Use uma data entre 1990 e 2100" in html and 'value="01/01/1989"' in html

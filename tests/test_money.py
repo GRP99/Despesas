@@ -6,6 +6,7 @@ import pytest
 from despesas.domain.money import (
     AmbiguousAmount,
     AmountError,
+    AmountTooLarge,
     DateError,
     RoundedCents,
     format_eur,
@@ -53,3 +54,16 @@ def test_pt_dates():
     for bad in ("2025-12-31", "31/02/2025", "", "01/01/1989", "01/01/2101"):
         with pytest.raises(DateError):
             parse_pt_date(bad)
+
+
+def test_parse_amount_rejects_more_than_15_integer_digits():
+    assert parse_amount("1" * 15 + ",99") == Decimal("1" * 15 + ".99")
+    with pytest.raises(AmountTooLarge, match="Valor demasiado grande"):
+        parse_amount("1" * 27)
+    with pytest.raises(AmountError):
+        parse_amount("-" + "9" * 16 + ",00")
+
+
+def test_to_cents_turns_invalid_operation_into_amount_error():
+    with pytest.raises(AmountError, match="Valor demasiado grande"):
+        to_cents(Decimal("9" * 40))

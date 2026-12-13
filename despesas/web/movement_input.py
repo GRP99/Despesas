@@ -11,6 +11,7 @@ from despesas.domain.money import (
     MIN_YEAR,
     AmbiguousAmount,
     AmountError,
+    AmountTooLarge,
     DateError,
     parse_amount,
     parse_pt_date,
@@ -21,6 +22,7 @@ from despesas.storage.movements import MovementDraft
 
 MAX_ABS_CENTS = 100_000_000_000 - 1
 MAX_ID = 2**63 - 1
+TOO_LARGE = "Use um valor inferior a 1.000.000.000,00 €"
 _TYPE_VALUES = frozenset(kind.value for kind in MovementType)
 _PT_DATE_SHAPE = re.compile(r"[0-9]{2}/[0-9]{2}/([0-9]{4})")
 
@@ -57,12 +59,14 @@ def parse_cents_text(text: str) -> tuple[int | None, str | None]:
         amount = to_cents(parse_amount(text, ","))
     except AmbiguousAmount:
         return None, "Valor ambíguo: use vírgula nos cêntimos (ex.: 1.234,00)"
+    except AmountTooLarge:
+        return None, TOO_LARGE
     except AmountError:
         return None, "Valor inválido: use, por exemplo, -12,50"
     if amount.rounded:
         return None, "Use no máximo 2 casas decimais"
     if abs(amount.cents) > MAX_ABS_CENTS:
-        return None, "Use um valor inferior a 1.000.000.000,00 €"
+        return None, TOO_LARGE
     return amount.cents, None
 
 
