@@ -18,3 +18,4 @@ copias/
 *.db-shm
 *.sqlite3
 despesas.lock
+build/

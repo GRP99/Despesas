@@ -159,6 +159,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(error, file=sys.stderr)
         return 1
     try:
+        # Resolve after creation so Windows package redirection is reflected in the printed path.
+        data_dir = lock.data_dir.resolve()
         config = AppConfig(data_dir=data_dir, port=pick_port(args.port))
         serve(config, open_browser=not args.no_browser)
     finally:

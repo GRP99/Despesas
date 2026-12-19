@@ -9,6 +9,7 @@ uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Allow same-origin browser forms to submit without being rejected as cross-site requests.
+- Show the resolved data directory when Windows redirects app-data paths.
 
 ### Added
 

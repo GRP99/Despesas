@@ -46,24 +46,25 @@ Press `Ctrl+C` in the terminal to stop it.
 
 Options:
 
-| Option | Effect |
-| --- | --- |
-| `--data-dir DIR` | Use `DIR` for the database, backups and temporary uploads. |
-| `--port PORT` | Preferred local port. Default `8765`. When it is busy, the app picks a free port and prints it. |
-| `--no-browser` | Do not open the browser. Open the printed address yourself. |
+| Option           | Effect                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| `--data-dir DIR` | Use `DIR` for the database, backups and temporary uploads.                                      |
+| `--port PORT`    | Preferred local port. Default `8765`. When it is busy, the app picks a free port and prints it. |
+| `--no-browser`   | Do not open the browser. Open the printed address yourself.                                     |
 
 Only one app instance runs per data directory. A second start with the same directory stops with
 `A aplicação já está aberta com esta pasta de dados: <dir>` and exit code 1.
 
 ## Data directory
 
-| Platform | Default location |
-| --- | --- |
-| macOS | `~/Library/Application Support/Despesas` |
-| Windows | `%APPDATA%\Despesas` |
-| Other | `~/.local/share/despesas` |
+| Platform | Default location                         |
+| -------- | ---------------------------------------- |
+| macOS    | `~/Library/Application Support/Despesas` |
+| Windows  | `%APPDATA%\Despesas`                     |
+| Other    | `~/.local/share/despesas`                |
 
 `--data-dir` overrides the default. The page `Dados e cópias` shows the active database path.
+The startup message shows the resolved on-disk path. Microsoft Store Python may redirect this directory into the interpreter package's `LocalCache`.
 
 The directory holds:
 

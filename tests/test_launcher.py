@@ -86,6 +86,24 @@ def test_default_data_dirs(tmp_path):
     assert default_data_dir("linux", {}, Path("/home/a")) == Path("/home/a/.local/share/despesas")
 
 
+def test_main_resolves_data_directory(tmp_path, monkeypatch):
+    target = tmp_path / "actual"
+    target.mkdir()
+    data_dir = tmp_path / "alias"
+    try:
+        data_dir.symlink_to(target, target_is_directory=True)
+    except (NotImplementedError, OSError):
+        pytest.skip("directory symlinks are unavailable")
+
+    configs = []
+    monkeypatch.setattr(launcher, "serve", lambda config, **kwargs: configs.append(config))
+
+    assert main(["--data-dir", str(data_dir), "--no-browser"]) == 0
+
+    (config,) = configs
+    assert config.data_dir == target.resolve()
+
+
 def test_pick_port_falls_back_when_busy():
     with busy_port() as taken:
         picked = pick_port(taken)
