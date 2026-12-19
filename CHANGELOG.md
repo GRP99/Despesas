@@ -6,6 +6,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Allow same-origin browser forms to submit without being rejected as cross-site requests.
+
 ### Added
 
 - Code of conduct, security policy, contributing guide, issue and pull request templates.

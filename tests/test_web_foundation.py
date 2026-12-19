@@ -63,10 +63,11 @@ def test_local_host_on_other_port_is_rejected(client):
     assert client.get("/saude", headers={"Host": "127.0.0.1:9999"}).status_code == 400
 
 
-def test_foreign_origin_post_is_forbidden(app, csrf_post):
+@pytest.mark.parametrize("origin", [EVIL_ORIGIN, "null"])
+def test_foreign_origin_post_is_forbidden(app, csrf_post, origin):
     _add_post_rule(app)
     client = app.test_client()
-    assert csrf_post(client, "/teste-post", headers={"Origin": EVIL_ORIGIN}).status_code == 403
+    assert csrf_post(client, "/teste-post", headers={"Origin": origin}).status_code == 403
     local = csrf_post(client, "/teste-post", headers={"Origin": "http://127.0.0.1:8765"})
     assert (local.status_code, local.text) == (200, "feito")
 
@@ -104,7 +105,7 @@ def test_security_headers(client):
     headers = client.get("/saude").headers
     assert headers["Content-Security-Policy"] == "default-src 'self'; frame-ancestors 'none'"
     assert headers["X-Content-Type-Options"] == "nosniff"
-    assert headers["Referrer-Policy"] == "no-referrer"
+    assert headers["Referrer-Policy"] == "same-origin"
     assert headers["Cache-Control"] == "no-store"
 
 
