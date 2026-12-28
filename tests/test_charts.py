@@ -35,5 +35,11 @@ def test_wedges_single_slice_is_a_full_circle():
     )
 
 
+def test_dominant_slice_with_matching_end_points_is_still_a_full_circle():
+    dominant, sliver = wedges(pie_of(250_000, 1))
+    assert dominant.path.startswith("M 0.00 -100.00 A 100 100 0 1 1 0.00 100.00 A ")
+    assert sliver.slice.cents == 1
+
+
 def test_palette_classes_cycle():
     assert [w.css_class for w in wedges(pie_of(*[100] * 9))][-2:] == ["slice-7", "slice-0"]

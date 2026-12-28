@@ -460,6 +460,13 @@ def test_chart_ignores_a_group_without_a_slice(client, services):
         assert 'id="pie-categorias"' not in html and "chosen" not in html
 
 
+def test_chart_ignores_numbers_too_long_to_convert(client, services):
+    _seed_chart_month(services)
+    response = client.get(f"/ano/2026/categorias?vista=grafico&mes={'9' * 5000}&grupo={'9' * 5000}")
+    assert response.status_code == 200
+    assert "Despesas de junho: 450,00 €" in response.text
+
+
 def test_chart_month_form_keeps_the_chosen_group(client, services):
     _seed_chart_month(services)
     casa = _group_id(services, "Casa")

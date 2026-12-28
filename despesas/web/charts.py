@@ -41,6 +41,9 @@ def wedges(pie: Pie) -> tuple[Wedge, ...]:
     for index, piece in enumerate(pie.slices):
         start = done / pie.total
         done += piece.cents
-        path = _path(start, done / pie.total, piece.cents * 2 > pie.total, len(pie.slices) == 1)
-        result.append(Wedge(piece, path, f"slice-{index % PALETTE_SIZE}"))
+        end = done / pie.total
+        large = piece.cents * 2 > pie.total
+        # A dominant slice whose rounded end points meet would vanish as a zero-area arc.
+        whole = len(pie.slices) == 1 or (large and _point(start) == _point(end))
+        result.append(Wedge(piece, _path(start, end, large, whole), f"slice-{index % PALETTE_SIZE}"))
     return tuple(result)
