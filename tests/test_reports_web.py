@@ -410,5 +410,59 @@ def test_chart_page_obeys_the_content_security_policy(client, services):
     html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
     assert 'id="pie-grupos"' in html
     assert 'style="' not in html and not re.search(r"\son[a-z]+=", html)
-    bodies = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+    bodies = re.findall(r"<script[^>]*>(.*?)</script>", html, re.DOTALL)
     assert all(not body.strip() for body in bodies)
+
+
+def _group_id(services, label: str) -> int:
+    return next(g.group_id for g in services.reports.categories(2026).groups if g.label == label)
+
+
+def test_chart_group_click_opens_category_pie_beside_group_pie(client, services):
+    _seed_chart_month(services)
+    casa = _group_id(services, "Casa")
+    html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={casa}").text
+    assert html.index('id="pie-grupos"') < html.index('id="pie-categorias"')
+    assert _legend(html, "pie-categorias") == [
+        ("Renda / Prestação", "300,00 €", "85,7 %"),
+        ("Eletricidade", "50,00 €", "14,3 %"),
+    ]
+    assert "Casa em junho: 350,00 €" in html and "Supermercado" not in html
+    assert 'aria-current="true"' in html and "slice-0 chosen" in html
+    assert 'tipo=despesas">Fechar</a>' in html
+    assert "Clique num grupo" not in html
+
+
+def test_chart_without_group_shows_hint_and_links(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert "Clique num grupo" in html and 'id="pie-categorias"' not in html
+    assert f"tipo=despesas&amp;grupo={_group_id(services, 'Casa')}" in html
+
+
+def test_chart_names_left_out_items(client, services):
+    _seed_chart_month(services)
+    internet = _category(services, 2026, "Internet")
+    _add(services, "2026-06-08", -1000, MovementType.DBC, internet)
+    _add(services, "2026-06-09", 4000, MovementType.RBC, internet)
+    casa = _group_id(services, "Casa")
+    html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={casa}").text
+    assert ("Casa", "320,00 €", "76,2 %") in _legend(html, "pie-grupos")
+    assert "Casa em junho: 350,00 €" in html
+    assert "Fora do gráfico, com sinal contrário: Internet (30,00 €)." in html
+
+
+def test_chart_ignores_a_group_without_a_slice(client, services):
+    _seed_chart_month(services)
+    for name in ("Saúde", "Receitas"):  # no value this month, and the other section
+        grupo = _group_id(services, name)
+        html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={grupo}").text
+        assert 'id="pie-categorias"' not in html and "chosen" not in html
+
+
+def test_chart_month_form_keeps_the_chosen_group(client, services):
+    _seed_chart_month(services)
+    casa = _group_id(services, "Casa")
+    html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={casa}").text
+    assert f'<input type="hidden" name="grupo" value="{casa}">' in html
+    assert 'tipo=rendimentos">Rendimentos</a>' in html

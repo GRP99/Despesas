@@ -1,7 +1,7 @@
 {#- One pie: wedges, legend and notes. `urls` maps a slice key to its link, or is empty. -#}
 
-{% macro pie(figure_id, caption, empty_text, data, wedges, view_box, urls=none) -%}
-<figure class="pie" id="{{ figure_id }}">
+{% macro pie(figure_id, caption, empty_text, data, wedges, view_box, urls=none, chosen=none) -%}
+<figure class="pie{% if chosen is not none %} has-chosen{% endif %}" id="{{ figure_id }}">
   <figcaption>{{ caption }}</figcaption>
   {%- if not data.slices %}
   <p>{{ empty_text }}</p>
@@ -11,7 +11,7 @@
     {%- for wedge in wedges %}
     {%- set item = wedge.slice %}
     {%- if urls %}
-    <a href="{{ urls[item.key] }}" aria-label="{{ item.label }}: {{ item.cents|eur }} ({{ item.permille|pct }})"><path class="{{ wedge.css_class }}" d="{{ wedge.path }}"/></a>
+    <a href="{{ urls[item.key] }}" aria-label="{{ item.label }}: {{ item.cents|eur }} ({{ item.permille|pct }})"><path class="{{ wedge.css_class }}{% if item.key == chosen %} chosen{% endif %}" d="{{ wedge.path }}"/></a>
     {%- else %}
     <path class="{{ wedge.css_class }}" d="{{ wedge.path }}"/>
     {%- endif %}
@@ -21,7 +21,7 @@
     {%- for wedge in wedges %}
     {%- set item = wedge.slice %}
     {%- set tag = "a" if urls else "span" %}
-    <li><{{ tag }}{% if urls %} href="{{ urls[item.key] }}"{% endif %}><span class="swatch {{ wedge.css_class }}"></span> <span class="name">{{ item.label }}</span> <span class="amount">{{ item.cents|eur }}</span> <span class="share">{{ item.permille|pct }}</span></{{ tag }}></li>
+    <li><{{ tag }}{% if urls %} href="{{ urls[item.key] }}"{% if item.key == chosen %} aria-current="true"{% endif %}{% endif %}><span class="swatch {{ wedge.css_class }}"></span> <span class="name">{{ item.label }}</span> <span class="amount">{{ item.cents|eur }}</span> <span class="share">{{ item.permille|pct }}</span></{{ tag }}></li>
     {%- endfor %}
   </ul>
   {%- endif %}

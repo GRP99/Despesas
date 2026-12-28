@@ -127,10 +127,12 @@ td.actions { white-space: nowrap; }
 .pie figcaption { margin-bottom: 16px; font-size: 21px; font-weight: 650; }
 .pie svg { display: block; width: min(100%, 280px); margin: 0 auto 20px; }
 .pie path { stroke: white; stroke-width: 1.5; }
+.pie.has-chosen path:not(.chosen) { opacity: 0.4; }
 .pie .note { margin: 12px 0 0; }
 .legend { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .legend li > a, .legend li > span { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-top: 1px solid #e2e9ef; color: var(--ink); text-decoration: none; }
 .legend li > a:hover { background: #f5f9fc; }
+.legend li > a[aria-current="true"] { background: #eaf3f2; font-weight: 650; }
 .legend .name { flex: 1; }
 .legend .amount { text-align: right; white-space: nowrap; }
 .legend .share { min-width: 64px; text-align: right; color: var(--muted); white-space: nowrap; }

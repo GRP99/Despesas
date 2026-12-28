@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from flask import Blueprint, current_app, render_template, request
 
 from despesas.domain.layout import Section
 from despesas.domain.money import format_eur
 from despesas.domain.movement_types import PRODUCTS, Account
-from despesas.domain.pies import Pie, default_month, format_permille, group_pie
-from despesas.domain.reports import AnnualReport, CategoryReport, GeneralReport
+from despesas.domain.pies import Pie, category_pie, default_month, format_permille, group_pie
+from despesas.domain.reports import AnnualReport, CategoryReport, GeneralReport, GroupBlock
 from despesas.domain.timeline import MonthFigures
 from despesas.services.container import Services
 from despesas.web.app import remember_tab
@@ -140,13 +140,17 @@ def general():
 class ChartRequest:
     section: Section
     month: int
+    group_id: int | None = None
 
 
 def parse_chart_request(args: Mapping[str, str], report: CategoryReport) -> ChartRequest:
-    """Read tipo and mes. Invalid values fall back to the defaults."""
+    """Read tipo, mes and grupo. Invalid values fall back to the defaults."""
     section = CHART_SECTIONS.get(args.get("tipo", ""), "expenses")
     month = parse_id(args.get("mes", ""), 12) or default_month(report, section)
-    return ChartRequest(section, month)
+    group_id = parse_id(args.get("grupo", ""))
+    if group_id not in {s.key for s in group_pie(report, section, month).slices}:
+        group_id = None
+    return ChartRequest(section, month, group_id)
 
 
 def _tipo(section: Section) -> str:
@@ -170,7 +174,16 @@ class ChartView:
     wedges: tuple[Wedge, ...]
     group_urls: dict[int, str]
     switches: tuple[tuple[str, str, bool], ...]
+    chosen: int | None = None
+    close_url: str = ""
+    category_caption: str = ""
+    category_pie: Pie | None = None
+    category_wedges: tuple[Wedge, ...] = ()
     view_box: str = VIEW_BOX
+
+
+def _chosen_group(report: CategoryReport, group_id: int | None) -> GroupBlock | None:
+    return next((g for g in report.groups if g.group_id == group_id), None)
 
 
 def _chart_view(year: int, report: CategoryReport, chart: ChartRequest) -> ChartView:
@@ -179,7 +192,7 @@ def _chart_view(year: int, report: CategoryReport, chart: ChartRequest) -> Chart
     month_name = MONTHS_PT[month - 1].lower()
     label = SECTION_LABELS[section]
     empty = "Sem despesas categorizadas" if section == "expenses" else "Sem rendimentos categorizados"
-    return ChartView(
+    view = ChartView(
         section=section,
         tipo=_tipo(section),
         month=month,
@@ -193,6 +206,18 @@ def _chart_view(year: int, report: CategoryReport, chart: ChartRequest) -> Chart
             (SECTION_LABELS[value], chart_url(year, value, month), value == section)
             for value in CHART_SECTIONS.values()
         ),
+    )
+    group = _chosen_group(report, chart.group_id)
+    if group is None:
+        return view
+    inner = category_pie(group, month)
+    return replace(
+        view,
+        chosen=group.group_id,
+        close_url=chart_url(year, section, month),
+        category_caption=f"{group.label} em {month_name}: {format_eur(inner.total)}",
+        category_pie=inner,
+        category_wedges=wedges(inner),
     )
 
 

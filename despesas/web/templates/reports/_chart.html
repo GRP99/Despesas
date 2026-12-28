@@ -3,6 +3,9 @@
   <form method="get" action="/ano/{{ year }}/categorias">
     <input type="hidden" name="vista" value="grafico">
     <input type="hidden" name="tipo" value="{{ chart.tipo }}">
+    {%- if chart.chosen is not none %}
+    <input type="hidden" name="grupo" value="{{ chart.chosen }}">
+    {%- endif %}
     <label>Mês
       <select name="mes" data-auto-submit>
         {%- for name in chart.month_names %}
@@ -20,5 +23,13 @@
 </div>
 
 <div class="pies">
-  {{ pies.pie("pie-grupos", chart.caption, chart.empty_text, chart.pie, chart.wedges, chart.view_box, chart.group_urls) }}
+  {{ pies.pie("pie-grupos", chart.caption, chart.empty_text, chart.pie, chart.wedges, chart.view_box, chart.group_urls, chart.chosen) }}
+  {%- if chart.category_pie %}
+  {{ pies.pie("pie-categorias", chart.category_caption, "", chart.category_pie, chart.category_wedges, chart.view_box) }}
+  {%- endif %}
 </div>
+{%- if chart.category_pie %}
+<p><a class="button" href="{{ chart.close_url }}">Fechar</a></p>
+{%- elif chart.pie.slices %}
+<p class="note">Clique num grupo para ver as suas categorias.</p>
+{%- endif %}

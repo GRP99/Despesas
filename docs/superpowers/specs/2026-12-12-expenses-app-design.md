@@ -162,6 +162,11 @@ blocks, each with an explanatory caption:
 Financial profit equals categorized profit plus uncategorized expenses plus
 uncategorized income. The bridge rows make the difference to the annual profit visible.
 
+`Categorias` has two views, `Tabela` (default) and `Gráfico`. `Gráfico` shows a pie by
+group for one month and, after a click on a group, a second pie of its categories. Zero
+values are dropped. The design is in
+[2026-12-28-categories-chart-design.md](2026-12-28-categories-chart-design.md).
+
 `Gerir categorias` opens a management form for the selected year:
 
 1. Select an existing category or add a new one.
@@ -492,6 +497,10 @@ Further features are separate design decisions, not hidden first-version scope.
 17. Annual Investido shows the bank-side flow and `Geral` Investido shows the change in
     products. Both carry clear labels. Categorias shows `Total categorizado`,
     `Sem categoria` and `Total financeiro`, and the identity between them holds.
+18. `Categorias` has a `Gráfico` view for a chosen month. It shows a pie by group for
+    expenses or income without zero values, and a click on a group adds a pie of its
+    categories beside it. Every slice matches the table, and the page works without
+    JavaScript.
 
 ## Builder review
 
