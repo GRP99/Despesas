@@ -497,8 +497,9 @@ Further features are separate design decisions, not hidden first-version scope.
 17. Annual Investido shows the bank-side flow and `Geral` Investido shows the change in
     products. Both carry clear labels. Categorias shows `Total categorizado`,
     `Sem categoria` and `Total financeiro`, and the identity between them holds.
-18. `Categorias` has a `Gráfico` view for a chosen month. It shows a pie by group for
-    expenses or income without zero values, and a click on a group adds a pie of its
+18. `Categorias` has a `Gráfico` view for a chosen month. It shows a pie by group without
+    zero values: negative group amounts under expenses and positive ones under income,
+    whatever section the group is stored in. A click on a group adds a pie of its
     categories beside it. Every slice matches the table, and the page works without
     JavaScript.
 

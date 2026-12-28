@@ -357,6 +357,19 @@ def test_chart_tab_shows_group_pie_without_zero_groups(client, services):
     assert '<a href="/ano/2026/categorias?vista=grafico" aria-current="page">Gráfico</a>' in html
 
 
+def test_chart_splits_groups_by_sign_whatever_their_section(client, services):
+    _seed_chart_month(services)
+    salary = _category(services, 2026, "Salários")  # in an income group
+    dining = _category(services, 2026, "Comer fora")  # in an expenses group
+    _add(services, "2026-10-05", -7046, MovementType.DBC, salary)
+    _add(services, "2026-10-06", 217600, MovementType.RBC, dining)
+    spending = client.get("/ano/2026/categorias?vista=grafico&mes=10").text
+    income = client.get("/ano/2026/categorias?vista=grafico&mes=10&tipo=rendimentos").text
+    assert [row[:2] for row in _legend(spending, "pie-grupos")] == [("Receitas", "70,46 €")]
+    assert [row[:2] for row in _legend(income, "pie-grupos")] == [("Lazer", "2.176,00 €")]
+    assert "com sinal contrário" not in spending
+
+
 def test_chart_matches_the_table(client, services):
     _seed_chart_month(services)
     table = client.get("/ano/2026/categorias").text

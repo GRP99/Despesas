@@ -36,14 +36,20 @@ def _toward(section: Section, cents: int) -> int:
     return -cents if section == "expenses" else cents
 
 
-def _build(items: Iterable[tuple[int, str, int]], section: Section, uncategorized: int = 0) -> Pie:
+def _build(
+    items: Iterable[tuple[int, str, int]],
+    section: Section,
+    uncategorized: int = 0,
+    *,
+    name_opposite: bool = True,
+) -> Pie:
     counted: list[tuple[int, str, int]] = []
     left_out: list[LeftOut] = []
     for key, label, cents in items:
         value = _toward(section, cents)
         if value > 0:
             counted.append((key, label, value))
-        elif value < 0:
+        elif value < 0 and name_opposite:
             left_out.append(LeftOut(label, cents))
     counted.sort(key=lambda item: -item[2])
     total = sum(value for _, _, value in counted)
@@ -55,18 +61,18 @@ def _build(items: Iterable[tuple[int, str, int]], section: Section, uncategorize
 
 
 def group_pie(report: CategoryReport, section: Section, month: int) -> Pie:
-    items = (
-        (group.group_id, group.label, group.months[month - 1])
-        for group in report.groups
-        if group.section == section
-    )
+    """Groups split by the sign of their net amount, whatever section they are stored in.
+
+    A group with the opposite sign shows in the other pie, so nothing is named as left out.
+    """
+    items = ((group.group_id, group.label, group.months[month - 1]) for group in report.groups)
     row = report.uncategorized_expenses if section == "expenses" else report.uncategorized_income
-    return _build(items, section, _toward(section, row[month - 1]))
+    return _build(items, section, _toward(section, row[month - 1]), name_opposite=False)
 
 
-def category_pie(group: GroupBlock, month: int) -> Pie:
+def category_pie(group: GroupBlock, section: Section, month: int) -> Pie:
     items = ((row.category_id, row.name, row.months[month - 1]) for row in group.rows)
-    return _build(items, group.section)
+    return _build(items, section)
 
 
 def default_month(report: CategoryReport, section: Section) -> int:

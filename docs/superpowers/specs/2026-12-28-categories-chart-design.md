@@ -54,13 +54,16 @@ filters do.
 
 - `vista`: `tabela` (default) or `grafico`. The main navigation keeps `Categorias` current.
   The two tabs are links with `aria-current="page"` on the active one. `Gerir categorias` stays.
-- `tipo`: `despesas` uses groups in the expenses section. `rendimentos` uses the income section.
+- `tipo`: `despesas` shows the groups whose net amount for the month is negative. `rendimentos`
+  shows the groups whose net amount is positive. The section a group is stored in does not
+  matter, so a group of income categories with a net spending still shows under `Despesas`.
 - `mes`: 1 to 12. Default is the latest month of the year with a nonzero value of the chosen
   `tipo`, else January. The picker is a GET form that submits on change, with a `noscript` button.
-- A value counts when its net amount has the sign of the section: negative for expenses,
-  positive for income. The pie shows its absolute value. Zero values and values with the
-  opposite sign are left out. Opposite-sign values with a nonzero amount are named in one note
-  under the pie, for example a reimbursement larger than the spending.
+- A value counts when its net amount has the sign of the `tipo`: negative for `despesas`,
+  positive for `rendimentos`. The pie shows its absolute value. Zero values are left out. A
+  group with the opposite sign shows in the other `tipo`, so no group is named as left out.
+  Inside a group, categories with the opposite sign are left out and named in one note under the
+  category pie, for example a reimbursement larger than the spending.
 - Group slice = the group's net amount for the month, the same number as the `(líquido)` row.
   Category slice = the category's net amount for the month. A category pie can therefore sum to
   more than its group slice when an opposite-sign category was left out. The note explains it.
@@ -89,7 +92,7 @@ filters do.
 
 ## Tests
 
-- Pure function: zeros dropped, sign filter per section, ordering, shares, left-out list, empty month.
+- Pure function: zeros dropped, sign filter per `tipo` that ignores the stored section, ordering, shares, left-out list, empty month.
 - Web: `Tabela` stays the default and unchanged. `Gráfico` renders slices as links. Zero categories
   are absent. The group pie matches the table's `(líquido)` row for the month. Chosen group
   highlights and shows its category pie. Switch to `Rendimentos`. Invalid parameters fall back.

@@ -210,7 +210,7 @@ def _chart_view(year: int, report: CategoryReport, chart: ChartRequest) -> Chart
     group = _chosen_group(report, chart.group_id)
     if group is None:
         return view
-    inner = category_pie(group, month)
+    inner = category_pie(group, section, month)
     return replace(
         view,
         chosen=group.group_id,

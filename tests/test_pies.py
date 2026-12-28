@@ -30,6 +30,7 @@ LAYOUT = YearLayout(
         GroupLayout(11, "Lazer", "expenses", 2, (CategoryLayout(4, "Cinema", 1, True),)),
         GroupLayout(12, "Saúde", "expenses", 3, (CategoryLayout(7, "Consultas", 1, True),)),
         GroupLayout(20, "Receitas", "income", 4, (CategoryLayout(5, "Salário", 1, True),)),
+        GroupLayout(21, "Outros", "income", 5, (CategoryLayout(8, "Diversos", 1, True),)),
     ),
 )
 
@@ -51,24 +52,27 @@ def test_group_pie_drops_zero_groups_and_orders_largest_first():
     assert pie.total == 45000 and pie.left_out == ()
 
 
-def test_sections_use_their_own_sign():
-    report = report_of(e(6, "rbc", 200000, 5), e(6, "dbc", -3000, 1))
-    assert [s.label for s in group_pie(report, "income", 6).slices] == ["Receitas"]
-    assert "Receitas" not in [s.label for s in group_pie(report, "expenses", 6).slices]
-
-
-def test_group_with_opposite_sign_net_is_left_out():
-    report = report_of(e(6, "rbc", 2000, 4), e(6, "dbc", -30000, 1))
-    pie = group_pie(report, "expenses", 6)
-    assert pie.left_out == (LeftOut("Lazer", 2000),)
-    assert "Lazer" not in [s.label for s in pie.slices]
+def test_groups_follow_the_sign_of_their_net_not_their_stored_section():
+    # Lazer is stored as expenses but nets positive. Outros is stored as income but nets negative.
+    report = report_of(
+        e(10, "rbc", 217600, 4), e(10, "dbc", -7046, 8), e(10, "dbc", -30000, 1)
+    )
+    assert [(s.label, s.cents) for s in group_pie(report, "expenses", 10).slices] == [
+        ("Casa", 30000),
+        ("Outros", 7046),
+    ]
+    assert [(s.label, s.cents) for s in group_pie(report, "income", 10).slices] == [
+        ("Lazer", 217600)
+    ]
+    assert group_pie(report, "expenses", 10).left_out == ()
+    assert category_pie(report.groups[-1], "expenses", 10).slices[0].label == "Diversos"
 
 
 def test_category_pie_leaves_out_opposite_sign_categories():
     report = report_of(
         e(6, "dbc", -10000, 1), e(6, "dbc", -1000, 2), e(6, "rbc", 4000, 2), e(6, "dbc", -500, 3)
     )
-    pie = category_pie(report.groups[0], 6)
+    pie = category_pie(report.groups[0], "expenses", 6)
     assert [(s.label, s.cents) for s in pie.slices] == [("Renda", 10000), ("Água", 500)]
     assert pie.total == 10500 and pie.left_out == (LeftOut("Luz", 3000),)
 

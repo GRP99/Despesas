@@ -20,7 +20,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `Categorias`: a `Gráfico` tab next to `Tabela`. Pick a month, switch between `Despesas` and `Rendimentos`, and see a pie by group. A click on a group adds a pie of its categories beside it. Zero values stay out.
+- `Categorias`: a `Gráfico` tab next to `Tabela`. Pick a month, switch between `Despesas` and `Rendimentos`, and see a pie by group. Negative group amounts show under `Despesas` and positive ones under `Rendimentos`. A click on a group adds a pie of its categories beside it. Zero values stay out.
 - Code of conduct, security policy, contributing guide, issue and pull request templates.
 - CI: lint and tests on Ubuntu, macOS and Windows with Python 3.12 and 3.13.
 - Dependabot updates and CodeQL scanning.
