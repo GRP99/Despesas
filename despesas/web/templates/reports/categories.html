@@ -13,6 +13,14 @@
   </div>
 </div>
 
+<nav class="subtabs" aria-label="Vista das categorias">
+  <a href="/ano/{{ year }}/categorias"{% if not chart %} aria-current="page"{% endif %}>Tabela</a>
+  <a href="/ano/{{ year }}/categorias?vista=grafico"{% if chart %} aria-current="page"{% endif %}>Gráfico</a>
+</nav>
+
+{% if chart %}
+{% include "reports/_chart.html" %}
+{% else %}
 <div class="panel">
   {% call matrix.region("Categorias de " ~ year ~ ", deslocar horizontalmente") %}
   <table class="matrix">
@@ -28,6 +36,16 @@
     </tbody>
     {%- endfor %}
     {%- endfor %}
+  </table>
+  {% endcall %}
+</div>
+<p class="caption">Cada categoria soma as despesas e os reembolsos ou rendimentos com o seu sinal e mostra o valor líquido.</p>
+
+<h2 class="section-title">Resumo</h2>
+<div class="panel">
+  {% call matrix.region("Resumo das categorias de " ~ year ~ ", deslocar horizontalmente") %}
+  <table class="matrix">
+    {{ matrix.head("Resumo", months + ("Total",)) }}
     <tbody id="total-categorizado">
       {{ matrix.group_header("Total categorizado", span) }}
       {{ matrix.months_row("Despesas", report.categorized_expenses) }}
@@ -47,18 +65,12 @@
       {%- endfor %}
     </tbody>
     {%- endif %}
-    <tbody id="total-financeiro">
-      {{ matrix.group_header("Total financeiro", span) }}
-      {{ matrix.months_row("Despesas", report.expenses) }}
-      {{ matrix.months_row("Rendimentos", report.income) }}
-      {{ matrix.months_row("Lucro", report.profit, true) }}
-    </tbody>
   </table>
   {% endcall %}
 </div>
-<p class="caption">Cada categoria soma as despesas e os reembolsos ou rendimentos com o seu sinal e mostra o valor líquido.</p>
-<p class="caption">Total categorizado soma só as categorias, como no Excel. Sem categoria mostra os movimentos sem categoria. Total financeiro soma todos os movimentos pelo tipo, e o seu lucro é o lucro categorizado mais as linhas sem categoria.</p>
+<p class="caption">Total categorizado soma só as categorias. Cada grupo conta como despesa no mês em que o seu valor é negativo e como rendimento quando é positivo, como no Gráfico. Sem categoria mostra os movimentos sem categoria.</p>
 {%- if report.investments %}
 <p class="caption">Os investimentos categorizados ficam fora dos totais: não contam como despesas, rendimentos nem lucro.</p>
 {%- endif %}
+{% endif %}
 {% endblock %}

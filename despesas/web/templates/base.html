@@ -13,17 +13,17 @@
     <header>
       <div class="top">
         <div><a class="brand" href="/">Despesas</a><span class="local">Finanças pessoais no seu computador</span></div>
-        <div class="heading">
+        <div class="heading controls">
+          <a class="button" href="/geral"{% if request.path == "/geral" %} aria-current="page"{% endif %}>Geral</a>
           <form action="/ir" method="get" class="year-selector">
-            <label>Ano / Geral
+            <label>Ano
               <select name="valor" data-auto-submit>
-                {%- if year is none and request.path != "/geral" %}
+                {%- if year is none %}
                 <option value="" selected disabled>Escolher…</option>
                 {%- endif %}
                 {%- for y in years %}
                 <option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>
                 {%- endfor %}
-                <option value="geral"{% if request.path == "/geral" %} selected{% endif %}>Geral</option>
               </select>
             </label>
             <noscript><button type="submit">Abrir</button></noscript>

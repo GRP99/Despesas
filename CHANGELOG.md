@@ -6,13 +6,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Header: `Geral` is a button to the left of the `Ano` selector, and the three controls align on one row.
+- Movements: the page, page count and record count show below the table (`Página 1 de 11 (50 de 527 movimentos)`). The filtered total is removed. The sign note is shorter.
+- `Resumo anual`: `Saldos iniciais e correções` is collapsed until opened.
+- `Categorias`: `Total categorizado` and `Sem categoria` are in their own `Resumo` table. `Total financeiro` is removed.
+
 ### Fixed
 
 - Allow same-origin browser forms to submit without being rejected as cross-site requests.
 - Show the resolved data directory when Windows redirects app-data paths.
+- `Categorias`: `Total categorizado` counts a group as `Despesas` or `Rendimentos` by the sign of its monthly net, so it matches the `Gráfico` when a group is stored in the other section.
 
 ### Added
 
+- `Categorias`: a `Gráfico` tab next to `Tabela`. Pick a month, switch between `Despesas` and `Rendimentos`, and see a pie by group. Negative group amounts show under `Despesas` and positive ones under `Rendimentos`. A click on a group adds a pie of its categories beside it. Zero values stay out.
 - Code of conduct, security policy, contributing guide, issue and pull request templates.
 - CI: lint and tests on Ubuntu, macOS and Windows with Python 3.12 and 3.13.
 - Dependabot updates and CodeQL scanning.

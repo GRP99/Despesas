@@ -135,6 +135,20 @@ def test_validate_reports_match_and_divergences(db):
     assert len(report.matches) == 11
 
 
+def test_category_totals_are_compared_by_stored_section_like_the_workbook(db):
+    services = build_services(db, clock=lambda: date(2027, 3, 1))
+    group_id = services.categories.add_group(2026, "Casa", "income")
+    renda = services.categories.add_category(2026, "Renda", group_id)
+    services.movements.create(
+        MovementDraft(date(2026, 1, 10), "Movimento fictício", -20000, MovementType("dbc"), renda)
+    )
+    report = compare(ExpectedValues({C("total_income"): -20000, C("total_expenses"): 0}), services)
+    assert {c.key: c.status for c in report.checks} == {
+        C("total_income"): Status.MATCH,
+        C("total_expenses"): Status.MATCH,
+    }
+
+
 def test_missing_category_and_blank_first_year_zero(db):
     services = _scenario(db)
     report = compare(

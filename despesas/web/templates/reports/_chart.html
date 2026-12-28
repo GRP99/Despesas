@@ -1,0 +1,35 @@
+{% import "_pie.html" as pies %}
+<div class="chart-controls">
+  <form method="get" action="/ano/{{ year }}/categorias">
+    <input type="hidden" name="vista" value="grafico">
+    <input type="hidden" name="tipo" value="{{ chart.tipo }}">
+    {%- if chart.chosen is not none %}
+    <input type="hidden" name="grupo" value="{{ chart.chosen }}">
+    {%- endif %}
+    <label>Mês
+      <select name="mes" data-auto-submit>
+        {%- for name in chart.month_names %}
+        <option value="{{ loop.index }}"{% if loop.index == chart.month %} selected{% endif %}>{{ name }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <noscript><button type="submit">Ver</button></noscript>
+  </form>
+  <div class="actions">
+    {%- for label, url, current in chart.switches %}
+    <a class="button" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
+    {%- endfor %}
+  </div>
+</div>
+
+<div class="pies">
+  {{ pies.pie("pie-grupos", chart.caption, chart.empty_text, chart.pie, chart.wedges, chart.view_box, chart.group_urls, chart.chosen) }}
+  {%- if chart.category_pie %}
+  {{ pies.pie("pie-categorias", chart.category_caption, "", chart.category_pie, chart.category_wedges, chart.view_box) }}
+  {%- endif %}
+</div>
+{%- if chart.category_pie %}
+<p><a class="button" href="{{ chart.close_url }}">Fechar</a></p>
+{%- elif chart.pie.slices %}
+<p class="note">Clique num grupo para ver as suas categorias.</p>
+{%- endif %}

@@ -57,8 +57,8 @@ Native executable installers are outside the first version.
 
 ## Navigation and screens
 
-The header contains the application name, an `Ano / Geral` selector and a small
-`Dados e cópias` action. The current calendar year is available even when empty.
+The header contains the application name, a `Geral` button, an `Ano` selector and a small
+`Dados e cópias` action, aligned on one row. The current calendar year is available even when empty.
 Stored historical years and workbook years, including an empty imported year, remain
 selectable. Selecting a new year initializes its category configuration automatically.
 
@@ -77,7 +77,8 @@ The table shows date, description, signed amount, type and category.
   description or category. Description matching is case- and accent-insensitive
   text search, not an inferred merchant identity. The user controls the search text.
 - Sort and paginate results. Default order is date descending, then record identifier.
-- Show filtered record count and signed total over all matching rows, not one page.
+- Show the current page, the page count and the filtered record count over all matching
+  rows, not one page, below the table: `Página 1 de 11 (50 de 527 movimentos)`.
 - Export the complete filtered result as UTF-8 CSV.
 - Accept uncategorized movements. Make `Sem categoria` visible and filterable.
 - Editing the date into another year switches to that year's category configuration.
@@ -148,17 +149,23 @@ movements regardless of their type. A -100 EUR bank expense and a +20 EUR bank
 income reimbursement in the same category produce a -80 EUR category value.
 Group subtotals sum these net category values. Label them as net group amounts.
 
-The bottom of the report has three blocks, each with an explanatory caption:
+The category table ends with the groups. A second table, `Resumo`, below it has two
+blocks and an explanatory caption:
 
-1. `Total categorizado`: Despesas, Rendimentos and Lucro, as in the workbook.
-   Despesas adds the expense-group subtotals. Rendimentos adds the income category
-   rows. Lucro is their sum. Only categorized movements count.
-2. `Sem categoria`: uncategorized expenses and uncategorized income, as bridge rows.
-3. `Total financeiro`: type-based totals. In the example above, expenses are
-   -100 EUR, income +20 EUR and profit -80 EUR.
+1. `Total categorizado`: Despesas, Rendimentos and Lucro. Each group counts as Despesas
+   in a month when its net is negative and as Rendimentos when it is positive, whatever
+   section it is stored in, as in the `Gráfico`. Lucro is their sum. Only categorized
+   movements count. Migration validation still compares the workbook's totals by stored
+   section.
+2. `Sem categoria`: uncategorized expenses and uncategorized income.
 
-Financial profit equals categorized profit plus uncategorized expenses plus
-uncategorized income. The bridge rows make the difference to the annual profit visible.
+The page has no type-based `Total financeiro` block. The annual report keeps the
+type-based income, expenses and profit.
+
+`Categorias` has two views, `Tabela` (default) and `Gráfico`. `Gráfico` shows a pie by
+group for one month and, after a click on a group, a second pie of its categories. Zero
+values are dropped. The design is in
+[2026-12-28-categories-chart-design.md](2026-12-28-categories-chart-design.md).
 
 `Gerir categorias` opens a management form for the selected year:
 
@@ -400,8 +407,9 @@ Documented divergences:
   annual flow and the product change. These need dated corrections or reclassification
   approved in the migration review. Each approved resolution is listed by validation.
 - Annual and `Geral` Investido use opposite signs by design.
-- Workbook `Categorias` totals count categorized rows only. The application shows
-  both `Total categorizado` and `Total financeiro`.
+- Workbook `Categorias` totals count categorized rows only, by each group's stored
+  section. `Total categorizado` splits groups by the sign of their monthly net.
+  Validation compares the workbook's totals by stored section.
 - The workbook adds categorized investment-type rows into category totals. The
   application shows them in a separate block. Validation reports the difference.
 
@@ -460,7 +468,7 @@ Further features are separate design decisions, not hidden first-version scope.
 4. Review handles legacy types and manual balance adjustments without silent data loss.
    Reconciliation records accepted differences and original workbook hashes remain unchanged.
 5. Repeating a migrated workbook does not duplicate data.
-6. Add, edit, delete, search, filter and export movements. Filtered counts and totals
+6. Add, edit, delete, search, filter and export movements. Filtered counts
    match the entire result set.
 7. A new year needs no code or manual formula changes. Balances carry across year
    boundaries and empty months. Category configurations inherit without overwriting
@@ -470,8 +478,8 @@ Further features are separate design decisions, not hidden first-version scope.
 9. Annual reports show all twelve months, bank/Cr accumulated balances and all four
    investment products. Closing columns do not sum balances.
 10. `Geral` appears in the year selector with exactly the eight agreed indicators.
-    Category reports include monthly values, groups, annual totals, `Total categorizado`,
-    `Sem categoria` and `Total financeiro`.
+    Category reports include monthly values, groups, annual totals, `Total categorizado`
+    and `Sem categoria`.
 11. Monthly CSV/Excel imports support mapping, review, corrections and explicit
     duplicate decisions. Unconfirmed previews do not mutate the database.
 12. Negative investment transfers reduce available bank balance and increase their
@@ -482,14 +490,18 @@ Further features are separate design decisions, not hidden first-version scope.
 14. Keyboard navigation, responsive tables and actionable validation errors work
     without external resources.
 15. A category with a -100 EUR expense and +20 EUR income reimbursement shows -80 EUR.
-    Financial subtotals show -100 EUR expenses, +20 EUR income and -80 EUR profit.
-    Categorized investment transfers remain outside these subtotals.
+    Categorized investment transfers remain outside the category totals.
 16. After migrating the user's real workbook, the validation command reproduces the
     displayed 2025 and 2026 annual reports, `Geral` and both `Categorias` reports.
     Every remaining difference is a documented divergence or an approved resolution.
 17. Annual Investido shows the bank-side flow and `Geral` Investido shows the change in
-    products. Both carry clear labels. Categorias shows `Total categorizado`,
-    `Sem categoria` and `Total financeiro`, and the identity between them holds.
+    products. Both carry clear labels. Categorias shows `Total categorizado` and
+    `Sem categoria`.
+18. `Categorias` has a `Gráfico` view for a chosen month. It shows a pie by group without
+    zero values: negative group amounts under expenses and positive ones under income,
+    whatever section the group is stored in. A click on a group adds a pie of its
+    categories beside it. Every slice matches the table, and the page works without
+    JavaScript.
 
 ## Builder review
 

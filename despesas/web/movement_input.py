@@ -31,7 +31,10 @@ def parse_id(text: str, maximum: int = MAX_ID) -> int | None:
     """A positive ASCII integer up to `maximum`, else None."""
     if not (text.isascii() and text.isdigit()):
         return None
-    value = int(text)
+    try:
+        value = int(text)
+    except ValueError:  # Python refuses to convert thousands of digits
+        return None
     return value if 1 <= value <= maximum else None
 
 

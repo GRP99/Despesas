@@ -63,7 +63,6 @@ class PageRequest:
 class MovementPage:
     rows: tuple[StoredMovement, ...]
     total_count: int
-    total_cents: int
 
 
 class StaleEditError(Exception):
@@ -222,9 +221,7 @@ class MovementRepository:
     ) -> MovementPage:
         where, params = _where(flt)
         conn = self._db.conn
-        count, total = conn.execute(
-            "SELECT count(*), coalesce(sum(m.cents), 0) FROM movements m" + where, params
-        ).fetchone()
+        count = conn.execute("SELECT count(*) FROM movements m" + where, params).fetchone()[0]
         direction = "DESC" if sort.descending else "ASC"
         sql = f"{_SELECT}{where} ORDER BY {_SORT_COLUMNS[SortKey(sort.key)]} {direction}, m.id DESC"
         if page is not None:
@@ -233,7 +230,7 @@ class MovementRepository:
             sql += " LIMIT ? OFFSET ?"
             params = [*params, page.size, (page.page - 1) * page.size]
         rows = conn.execute(sql, params).fetchall()
-        return MovementPage(tuple(_stored(row) for row in rows), count, total)
+        return MovementPage(tuple(_stored(row) for row in rows), count)
 
     def ledger_entries(self) -> list[LedgerEntry]:
         rows = self._db.conn.execute(

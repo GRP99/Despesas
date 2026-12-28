@@ -127,6 +127,8 @@ def test_annual_shows_opening_column_and_corrections(client, services):
     assert row_cells(html, "Investimentos")[-1] == "-25,00 €"
 
     assert "Saldos iniciais e correções" in html
+    assert "<details" in html and "<details open" not in html
+    assert html.index("<details") < html.index("Saldos iniciais e correções")
     listed = [row["cells"] for row in _rows(html) if row["header"] is None]
     opening = ["31/12/2025", "Banco", "100,00 €", "Saldo inicial", "Saldo de abertura"]
     correction = [
@@ -192,7 +194,7 @@ def test_negative_values_keep_sign_and_get_a_class(client, services):
     assert "+300,00 €" not in html
 
 
-def test_category_page_shows_net_row_and_type_totals(client, services):
+def test_category_page_shows_net_row(client, services):
     rent = _category(services, 2026, "Renda / Prestação")
     _add(services, "2026-03-05", -10000, MovementType.DBC, rent)
     _add(services, "2026-03-20", 2000, MovementType.RBC, rent)
@@ -201,13 +203,10 @@ def test_category_page_shows_net_row_and_type_totals(client, services):
     assert row_cells(html, "Renda / Prestação")[2] == "-80,00 €"
     assert row_cells(html, "Renda / Prestação")[-1] == "-80,00 €"
     assert row_cells(html, "Casa (líquido)")[-1] == "-80,00 €"
-    assert block_totals(html)["total-financeiro"] == {
-        "Despesas": "-100,00 €", "Rendimentos": "20,00 €", "Lucro": "-80,00 €"
-    }
     assert COLUMN_HEADER.findall(html)[:14] == ["Categoria", *MONTHS, "Total"]
 
 
-def test_category_page_shows_three_total_blocks(client, services):
+def test_category_page_shows_two_total_blocks(client, services):
     rent = _category(services, 2026, "Renda / Prestação")
     salary = _category(services, 2026, "Salários")
     _add(services, "2026-01-05", -10000, MovementType.DBC, rent)
@@ -222,16 +221,29 @@ def test_category_page_shows_three_total_blocks(client, services):
         "Despesas": "-80,00 €", "Rendimentos": "300,00 €", "Lucro": "220,00 €"
     }
     assert t["sem-categoria"] == {"Despesas": "-5,00 €", "Rendimentos": "9,00 €"}
-    assert t["total-financeiro"] == {
-        "Despesas": "-105,00 €", "Rendimentos": "329,00 €", "Lucro": "224,00 €"
-    }
-    blocks = ("total-categorizado", "sem-categoria", "total-financeiro")
+    assert "financeiro" not in html
+    blocks = ("total-categorizado", "sem-categoria")
     order = [html.index(f'id="{block}"') for block in blocks]
     assert order == sorted(order)
     assert html.index("Receitas (líquido)") > html.index("Lazer (líquido)")
     assert html.index("Receitas (líquido)") < order[0]
-    assert '<p class="caption">' in html[html.index('id="total-financeiro"') :]
+    assert '<p class="caption">' in html[html.index('id="sem-categoria"') :]
     assert "reembolsos" in html
+
+
+def test_category_page_puts_the_totals_in_their_own_table(client, services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    _add(services, "2026-01-05", -10000, MovementType.DBC, rent)
+    html = client.get("/ano/2026/categorias").text
+
+    categories_end = html.index("</table>")
+    totals = html[categories_end:]
+    assert html.count("<table") == 2
+    assert "Casa (líquido)" in html[:categories_end]
+    for block in ("total-categorizado", "sem-categoria"):
+        assert f'id="{block}"' not in html[:categories_end]
+        assert f'id="{block}"' in totals
+    assert COLUMN_HEADER.findall(totals)[:14] == ["Resumo", *MONTHS, "Total"]
 
 
 def test_category_page_shows_uncategorized_and_empty_categories(client, services):
@@ -254,9 +266,8 @@ def test_category_page_lists_categorized_investments_outside_totals(client, serv
 
     t = block_totals(html)
     assert t["investimentos"] == {"Viagens": "-50,00 €"}
-    assert t["total-financeiro"]["Despesas"] == "0,00 €"
     assert t["total-categorizado"]["Despesas"] == "0,00 €"
-    blocks = ("sem-categoria", "investimentos", "total-financeiro")
+    blocks = ("sem-categoria", "investimentos")
     order = [html.index(f'id="{block}"') for block in blocks]
     assert order == sorted(order)
     assert "Investimentos categorizados" in html
@@ -278,7 +289,7 @@ def test_tables_are_keyboard_scrollable_and_tab_is_current(client, services):
         assert '<th scope="col">Jan</th>' in html
     html = client.get("/geral").text
     assert region.search(html)
-    assert 'aria-current="page"' not in html
+    assert 'aria-label="Áreas da aplicação"' not in html
 
 
 def test_year_selector_restores_previous_tab(client):
@@ -296,3 +307,198 @@ def test_resumo_and_geral_do_not_write(client, services, today):
     assert client.get("/geral").status_code == 200
     assert services.years.selectable(today) == [2026]
     assert services.categories.source_year(2030) is None
+
+
+def _seed_chart_month(services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    power = _category(services, 2026, "Eletricidade")
+    dining = _category(services, 2026, "Comer fora")
+    salary = _category(services, 2026, "Salários")
+    _add(services, "2026-06-05", -30000, MovementType.DBC, rent)
+    _add(services, "2026-06-10", -5000, MovementType.DBC, power)
+    _add(services, "2026-06-12", -10000, MovementType.DCR, dining)
+    _add(services, "2026-06-25", 200000, MovementType.RBC, salary)
+    _add(services, "2026-06-20", -21200, MovementType.DBC)
+
+
+def _legend(html: str, figure_id: str) -> list[tuple[str, str, str]]:
+    start = html.index(f'id="{figure_id}"')
+    block = html[start : html.index("</figure>", start)]
+    return re.findall(
+        r'<span class="name">([^<]*)</span>\s*<span class="amount">([^<]*)</span>'
+        r'\s*<span class="share">([^<]*)</span>',
+        block,
+    )
+
+
+def test_category_view_defaults_to_the_table_with_tabs(client):
+    html = client.get("/ano/2026/categorias").text
+    assert '<a href="/ano/2026/categorias" aria-current="page">Tabela</a>' in html
+    assert '<a href="/ano/2026/categorias?vista=grafico">Gráfico</a>' in html
+    assert 'id="total-categorizado"' in html and 'id="pie-grupos"' not in html
+
+
+def test_chart_tab_shows_group_pie_without_zero_groups(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert _legend(html, "pie-grupos") == [
+        ("Casa", "350,00 €", "77,8 %"),
+        ("Lazer", "100,00 €", "22,2 %"),
+    ]
+    assert "Despesas de junho: 450,00 €" in html and "Saúde" not in html
+    assert 'id="total-categorizado"' not in html
+    assert '<option value="6" selected>Junho</option>' in html
+    assert '<a href="/ano/2026/categorias?vista=grafico" aria-current="page">Gráfico</a>' in html
+
+
+def test_chart_splits_groups_by_sign_whatever_their_section(client, services):
+    _seed_chart_month(services)
+    salary = _category(services, 2026, "Salários")  # in an income group
+    dining = _category(services, 2026, "Comer fora")  # in an expenses group
+    _add(services, "2026-10-05", -7046, MovementType.DBC, salary)
+    _add(services, "2026-10-06", 217600, MovementType.RBC, dining)
+    spending = client.get("/ano/2026/categorias?vista=grafico&mes=10").text
+    income = client.get("/ano/2026/categorias?vista=grafico&mes=10&tipo=rendimentos").text
+    assert [row[:2] for row in _legend(spending, "pie-grupos")] == [("Receitas", "70,46 €")]
+    assert [row[:2] for row in _legend(income, "pie-grupos")] == [("Lazer", "2.176,00 €")]
+    assert "com sinal contrário" not in spending
+
+
+def test_chart_matches_the_table(client, services):
+    _seed_chart_month(services)
+    table = client.get("/ano/2026/categorias").text
+    chart = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert row_cells(table, "Casa (líquido)")[5] == "-350,00 €"
+    assert _legend(chart, "pie-grupos")[0][:2] == ("Casa", "350,00 €")
+
+
+def test_chart_default_month_is_the_latest_with_values(client, services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    _add(services, "2026-03-05", -1000, MovementType.DBC, rent)
+    _add(services, "2026-05-05", -2000, MovementType.DBC, rent)
+    assert "Despesas de maio:" in client.get("/ano/2026/categorias?vista=grafico").text
+
+
+def test_chart_switch_shows_income(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6&tipo=rendimentos").text
+    assert _legend(html, "pie-grupos") == [("Receitas", "2.000,00 €", "100,0 %")]
+    assert "Rendimentos de junho: 2.000,00 €" in html and "Casa" not in html
+    assert "Sem categoria (fora do gráfico)" not in html
+
+
+def test_chart_invalid_parameters_fall_back(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=13&tipo=xx&grupo=abc").text
+    assert "Despesas de junho: 450,00 €" in html
+    assert 'id="total-categorizado"' in client.get("/ano/2026/categorias?vista=nope").text
+
+
+def test_chart_notes_uncategorized_money_outside_the_pie(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert "Sem categoria (fora do gráfico): 212,00 €" in html
+
+
+def test_chart_empty_month_shows_sentence(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=2").text
+    assert "Sem despesas categorizadas em fevereiro." in html and "<svg" not in html
+
+
+def test_chart_get_does_not_write(client, services):
+    html = client.get("/ano/2030/categorias?vista=grafico").text
+    assert 'aria-current="page">Gráfico</a>' in html
+    assert services.categories.source_year(2030) is None
+
+
+class _InlineCode(HTMLParser):
+    """Finds what the CSP forbids: style and event attributes, and script bodies."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.violations: list[str] = []
+        self._in_script = False
+
+    def handle_starttag(self, tag, attrs):
+        self.violations += [
+            f"<{tag} {name}>" for name, _ in attrs if name == "style" or name.startswith("on")
+        ]
+        self._in_script = tag == "script"
+
+    def handle_endtag(self, tag):
+        self._in_script = self._in_script and tag != "script"
+
+    def handle_data(self, data):
+        if self._in_script and data.strip():
+            self.violations.append("<script> body")
+
+
+def test_chart_page_obeys_the_content_security_policy(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert 'id="pie-grupos"' in html
+    inline = _InlineCode()
+    inline.feed(html)
+    assert inline.violations == []
+
+
+def _group_id(services, label: str) -> int:
+    return next(g.group_id for g in services.reports.categories(2026).groups if g.label == label)
+
+
+def test_chart_group_click_opens_category_pie_beside_group_pie(client, services):
+    _seed_chart_month(services)
+    casa = _group_id(services, "Casa")
+    html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={casa}").text
+    assert html.index('id="pie-grupos"') < html.index('id="pie-categorias"')
+    assert _legend(html, "pie-categorias") == [
+        ("Renda / Prestação", "300,00 €", "85,7 %"),
+        ("Eletricidade", "50,00 €", "14,3 %"),
+    ]
+    assert "Casa em junho: 350,00 €" in html and "Supermercado" not in html
+    assert 'aria-current="true"' in html and "slice-0 chosen" in html
+    assert 'tipo=despesas">Fechar</a>' in html
+    assert "Clique num grupo" not in html
+
+
+def test_chart_without_group_shows_hint_and_links(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert "Clique num grupo" in html and 'id="pie-categorias"' not in html
+    assert f"tipo=despesas&amp;grupo={_group_id(services, 'Casa')}" in html
+
+
+def test_chart_names_left_out_items(client, services):
+    _seed_chart_month(services)
+    internet = _category(services, 2026, "Internet")
+    _add(services, "2026-06-08", -1000, MovementType.DBC, internet)
+    _add(services, "2026-06-09", 4000, MovementType.RBC, internet)
+    casa = _group_id(services, "Casa")
+    html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={casa}").text
+    assert ("Casa", "320,00 €", "76,2 %") in _legend(html, "pie-grupos")
+    assert "Casa em junho: 350,00 €" in html
+    assert "Fora do gráfico, com sinal contrário: Internet (30,00 €)." in html
+
+
+def test_chart_ignores_a_group_without_a_slice(client, services):
+    _seed_chart_month(services)
+    for name in ("Saúde", "Receitas"):  # no value this month, and the other section
+        grupo = _group_id(services, name)
+        html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={grupo}").text
+        assert 'id="pie-categorias"' not in html and "chosen" not in html
+
+
+def test_chart_ignores_numbers_too_long_to_convert(client, services):
+    _seed_chart_month(services)
+    response = client.get(f"/ano/2026/categorias?vista=grafico&mes={'9' * 5000}&grupo={'9' * 5000}")
+    assert response.status_code == 200
+    assert "Despesas de junho: 450,00 €" in response.text
+
+
+def test_chart_month_form_keeps_the_chosen_group(client, services):
+    _seed_chart_month(services)
+    casa = _group_id(services, "Casa")
+    html = client.get(f"/ano/2026/categorias?vista=grafico&mes=6&grupo={casa}").text
+    assert f'<input type="hidden" name="grupo" value="{casa}">' in html
+    assert 'tipo=rendimentos">Rendimentos</a>' in html
