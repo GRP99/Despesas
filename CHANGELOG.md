@@ -11,7 +11,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Header: `Geral` is a button to the left of the `Ano` selector, and the three controls align on one row.
 - Movements: the page, page count and record count show below the table (`Página 1 de 11 (50 de 527 movimentos)`). The filtered total is removed. The sign note is shorter.
 - `Resumo anual`: `Saldos iniciais e correções` is collapsed until opened.
-- `Categorias`: `Total categorizado`, `Sem categoria` and `Total financeiro` are in their own `Resumo` table.
+- `Categorias`: `Total categorizado` and `Sem categoria` are in their own `Resumo` table. `Total financeiro` is removed.
 
 ### Fixed
 

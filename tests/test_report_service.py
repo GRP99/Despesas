@@ -128,9 +128,6 @@ def test_acceptance_15_end_to_end(services):
     row = next(r for g in report.groups for r in g.rows if r.category_id == category_id)
     assert row.total == -8000
     assert row.months[4] == -8000
-    assert sum(report.expenses) == -10000
-    assert sum(report.income) == 2000
-    assert sum(report.profit) == -8000
     assert [r.total for r in report.investments] == [-5000]
 
 

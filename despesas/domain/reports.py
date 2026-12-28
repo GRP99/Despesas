@@ -96,9 +96,6 @@ class CategoryReport:
     uncategorized_expenses: Row
     uncategorized_income: Row
     investments: tuple[CategoryRow, ...]
-    expenses: Row
-    income: Row
-    profit: Row
     categorized_expenses: Row
     categorized_income: Row
     categorized_profit: Row
@@ -132,7 +129,6 @@ def build_category_report(
     known = {c.category_id for g in layout.groups for c in g.categories}
     categorized = _Buckets()
     invested = _Buckets()
-    by_type = _Buckets()
     uncategorized = _Buckets()
     for entry in entries:
         if entry.date.year != year:
@@ -144,7 +140,6 @@ def build_category_report(
                 invested.add(entry.category_id, month, entry.cents)
             continue
         section = "income" if entry.type in INCOME_TYPES else "expenses"
-        by_type.add(section, month, entry.cents)
         if is_known:
             categorized.add(entry.category_id, month, entry.cents)
         else:
@@ -170,7 +165,6 @@ def build_category_report(
             sum(g.months[m] for g in groups if g.months[m] * sign > 0) for m in range(12)
         )
 
-    expenses, income = by_type.row("expenses"), by_type.row("income")
     categorized_expenses = sign_total(-1)
     categorized_income = sign_total(1)
     return CategoryReport(
@@ -179,9 +173,6 @@ def build_category_report(
         uncategorized_expenses=uncategorized.row("expenses"),
         uncategorized_income=uncategorized.row("income"),
         investments=tuple(investments),
-        expenses=expenses,
-        income=income,
-        profit=_add_rows(expenses, income),
         categorized_expenses=categorized_expenses,
         categorized_income=categorized_income,
         categorized_profit=_add_rows(categorized_expenses, categorized_income),

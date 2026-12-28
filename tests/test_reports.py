@@ -91,12 +91,12 @@ def test_category_row_nets_expense_and_reimbursement():
         [e("2026-03-01", "dbc", -10000, 1), e("2026-03-09", "rbc", 2000, 1)],
     )
     assert r.groups[0].rows[0].total == -8000 and r.groups[0].total == -8000
-    assert (sum(r.expenses), sum(r.income), sum(r.profit)) == (-10000, 2000, -8000)
 
 
 def test_categorized_investment_is_shown_apart_and_not_in_totals():
     r = build_category_report(2026, layout_with(casa=1), [e("2026-03-01", "fe", -30000, 1)])
-    assert r.investments[0].total == -30000 and sum(r.profit) == 0 and r.groups[0].total == 0
+    assert r.investments[0].total == -30000 and sum(r.categorized_profit) == 0
+    assert r.groups[0].total == 0
     assert r.investments[0].category_id == 1 and r.investments[0].months[2] == -30000
 
 
@@ -120,10 +120,9 @@ def test_other_years_are_ignored():
     )
     assert r.groups[0].rows[0].total == 0 and r.investments == ()
     assert set(r.uncategorized_expenses) == {0} and set(r.uncategorized_income) == {0}
-    assert set(r.expenses) == {0} and set(r.income) == {0} and set(r.profit) == {0}
 
 
-def test_categorized_totals_bridge_to_financial_totals():
+def test_categorized_totals_count_only_categorized_movements():
     r = build_category_report(
         2026,
         layout_with(casa=1, salario=2),
@@ -140,11 +139,7 @@ def test_categorized_totals_bridge_to_financial_totals():
         30000,
         22000,
     )
-    assert (sum(r.expenses), sum(r.income), sum(r.profit)) == (-10500, 32900, 22400)
-    assert (
-        r.profit[2]
-        == r.categorized_profit[2] + r.uncategorized_expenses[2] + r.uncategorized_income[2]
-    )
+    assert (sum(r.uncategorized_expenses), sum(r.uncategorized_income)) == (-500, 900)
 
 
 def test_categorized_totals_follow_the_sign_of_each_group_month():

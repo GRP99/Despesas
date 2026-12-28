@@ -194,7 +194,7 @@ def test_negative_values_keep_sign_and_get_a_class(client, services):
     assert "+300,00 €" not in html
 
 
-def test_category_page_shows_net_row_and_type_totals(client, services):
+def test_category_page_shows_net_row(client, services):
     rent = _category(services, 2026, "Renda / Prestação")
     _add(services, "2026-03-05", -10000, MovementType.DBC, rent)
     _add(services, "2026-03-20", 2000, MovementType.RBC, rent)
@@ -203,13 +203,10 @@ def test_category_page_shows_net_row_and_type_totals(client, services):
     assert row_cells(html, "Renda / Prestação")[2] == "-80,00 €"
     assert row_cells(html, "Renda / Prestação")[-1] == "-80,00 €"
     assert row_cells(html, "Casa (líquido)")[-1] == "-80,00 €"
-    assert block_totals(html)["total-financeiro"] == {
-        "Despesas": "-100,00 €", "Rendimentos": "20,00 €", "Lucro": "-80,00 €"
-    }
     assert COLUMN_HEADER.findall(html)[:14] == ["Categoria", *MONTHS, "Total"]
 
 
-def test_category_page_shows_three_total_blocks(client, services):
+def test_category_page_shows_two_total_blocks(client, services):
     rent = _category(services, 2026, "Renda / Prestação")
     salary = _category(services, 2026, "Salários")
     _add(services, "2026-01-05", -10000, MovementType.DBC, rent)
@@ -224,15 +221,13 @@ def test_category_page_shows_three_total_blocks(client, services):
         "Despesas": "-80,00 €", "Rendimentos": "300,00 €", "Lucro": "220,00 €"
     }
     assert t["sem-categoria"] == {"Despesas": "-5,00 €", "Rendimentos": "9,00 €"}
-    assert t["total-financeiro"] == {
-        "Despesas": "-105,00 €", "Rendimentos": "329,00 €", "Lucro": "224,00 €"
-    }
-    blocks = ("total-categorizado", "sem-categoria", "total-financeiro")
+    assert "financeiro" not in html
+    blocks = ("total-categorizado", "sem-categoria")
     order = [html.index(f'id="{block}"') for block in blocks]
     assert order == sorted(order)
     assert html.index("Receitas (líquido)") > html.index("Lazer (líquido)")
     assert html.index("Receitas (líquido)") < order[0]
-    assert '<p class="caption">' in html[html.index('id="total-financeiro"') :]
+    assert '<p class="caption">' in html[html.index('id="sem-categoria"') :]
     assert "reembolsos" in html
 
 
@@ -245,7 +240,7 @@ def test_category_page_puts_the_totals_in_their_own_table(client, services):
     totals = html[categories_end:]
     assert html.count("<table") == 2
     assert "Casa (líquido)" in html[:categories_end]
-    for block in ("total-categorizado", "sem-categoria", "total-financeiro"):
+    for block in ("total-categorizado", "sem-categoria"):
         assert f'id="{block}"' not in html[:categories_end]
         assert f'id="{block}"' in totals
     assert COLUMN_HEADER.findall(totals)[:14] == ["Resumo", *MONTHS, "Total"]
@@ -271,9 +266,8 @@ def test_category_page_lists_categorized_investments_outside_totals(client, serv
 
     t = block_totals(html)
     assert t["investimentos"] == {"Viagens": "-50,00 €"}
-    assert t["total-financeiro"]["Despesas"] == "0,00 €"
     assert t["total-categorizado"]["Despesas"] == "0,00 €"
-    blocks = ("sem-categoria", "investimentos", "total-financeiro")
+    blocks = ("sem-categoria", "investimentos")
     order = [html.index(f'id="{block}"') for block in blocks]
     assert order == sorted(order)
     assert "Investimentos categorizados" in html
@@ -341,7 +335,7 @@ def test_category_view_defaults_to_the_table_with_tabs(client):
     html = client.get("/ano/2026/categorias").text
     assert '<a href="/ano/2026/categorias" aria-current="page">Tabela</a>' in html
     assert '<a href="/ano/2026/categorias?vista=grafico">Gráfico</a>' in html
-    assert 'id="total-financeiro"' in html and 'id="pie-grupos"' not in html
+    assert 'id="total-categorizado"' in html and 'id="pie-grupos"' not in html
 
 
 def test_chart_tab_shows_group_pie_without_zero_groups(client, services):
@@ -352,7 +346,7 @@ def test_chart_tab_shows_group_pie_without_zero_groups(client, services):
         ("Lazer", "100,00 €", "22,2 %"),
     ]
     assert "Despesas de junho: 450,00 €" in html and "Saúde" not in html
-    assert 'id="total-financeiro"' not in html
+    assert 'id="total-categorizado"' not in html
     assert '<option value="6" selected>Junho</option>' in html
     assert '<a href="/ano/2026/categorias?vista=grafico" aria-current="page">Gráfico</a>' in html
 
@@ -397,7 +391,7 @@ def test_chart_invalid_parameters_fall_back(client, services):
     _seed_chart_month(services)
     html = client.get("/ano/2026/categorias?vista=grafico&mes=13&tipo=xx&grupo=abc").text
     assert "Despesas de junho: 450,00 €" in html
-    assert 'id="total-financeiro"' in client.get("/ano/2026/categorias?vista=nope").text
+    assert 'id="total-categorizado"' in client.get("/ano/2026/categorias?vista=nope").text
 
 
 def test_chart_notes_uncategorized_money_outside_the_pie(client, services):
