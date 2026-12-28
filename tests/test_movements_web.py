@@ -188,10 +188,19 @@ def test_list_query_bad_page_is_first(value):
 # list page
 
 
-def test_list_pages_report_totals_over_all_matches(client, seeded, monkeypatch):
+def test_list_footer_reports_page_and_count_over_all_matches(client, seeded, monkeypatch):
     monkeypatch.setattr(movements_web, "PAGE_SIZE", 2)
     html = client.get("/ano/2026/movimentos").text
-    assert "5 movimentos" in html and "-500,00 €" in html and html.count("<tr data-id") == 2
+    assert "Página 1 de 3 (2 de 5 movimentos)" in html and html.count("<tr data-id") == 2
+    assert "Página 3 de 3 (1 de 5 movimentos)" in client.get("/ano/2026/movimentos?pagina=3").text
+    assert "Total filtrado" not in html
+
+
+def test_list_footer_shows_on_a_single_page_and_after_the_table(client, seeded):
+    html = client.get("/ano/2026/movimentos").text
+    assert "Página 1 de 1 (5 de 5 movimentos)" in html
+    assert html.index("Página 1 de 1") > html.rindex("</table>")
+    assert "Página 1 de 1 (1 de 1 movimento)" in client.get("/ano/2026/movimentos?q=Café").text
 
 
 def test_list_pages_follow_page_number_and_clamp(client, seeded, monkeypatch):
@@ -231,7 +240,6 @@ def test_filters_and_all_years_search(client, seeded):
     assert ids("mes=3") == {seeded["salary"], seeded["coffee"]}
     assert ids("de=01/02/2026&ate=01/03/2026") == {seeded["rent"], seeded["salary"]}
     assert len(ids("tipo=zz&mes=13&pagina=abc&ordem=zz")) == 5
-    assert "-250,00 €" in client.get("/ano/2026/movimentos?categoria=sem").text
 
 
 def test_rows_link_to_all_years_search(client, seeded):
@@ -249,7 +257,7 @@ def test_empty_list_explains_filters_and_new_movement(client):
 
 def test_empty_database_list_shows_empty_state(client):
     html = client.get("/ano/2026/movimentos").text
-    assert "0 movimentos" in html and "0,00 €" in html and "<tr data-id" not in html
+    assert "<tr data-id" not in html and "Página" not in html
     assert "Ainda não há movimentos em 2026." in html and "Todos os anos" in html
     assert "/ano/2026/movimentos/novo" in html
 

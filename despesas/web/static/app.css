@@ -22,16 +22,18 @@ button, input, select { font: inherit; }
 button, select { cursor: pointer; }
 
 button, .button {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 43px;
   background: white;
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 9px 15px;
+  padding: 0 15px;
   text-decoration: none;
 }
 button:hover, .button:hover { background: var(--wash); }
-button.primary, .button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+button.primary, .button.primary, .button[aria-current="page"] { background: var(--accent); color: white; border-color: var(--accent); }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
@@ -42,6 +44,8 @@ header { padding: 26px 36px 0; background: white; border-bottom: 1px solid var(-
 .brand { font-size: 25px; font-weight: 700; letter-spacing: -0.8px; color: var(--ink); text-decoration: none; }
 .local { color: var(--muted); font-size: 14px; margin-left: 14px; }
 .year-selector { display: flex; align-items: end; gap: 8px; }
+.controls { align-items: end; }
+.top:last-child { padding-bottom: 22px; }
 
 nav { display: flex; gap: 28px; overflow-x: auto; margin-top: 23px; }
 nav a {
@@ -108,6 +112,10 @@ td.actions { white-space: nowrap; }
 .matrix .group-row th { font-weight: 650; }
 .matrix .group-row th, .matrix .group-row td { background: #f5f8fb; }
 .section-title { margin-top: 36px; }
+.collapsible { margin-top: 36px; }
+.collapsible summary { cursor: pointer; }
+.collapsible summary h2 { display: inline; margin: 0; }
+.collapsible .panel, .collapsible > p { margin-top: 16px; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 14px 20px; border-top: 1px solid var(--line); font-size: 14px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
 .form-grid .wide { grid-column: 1 / -1; }

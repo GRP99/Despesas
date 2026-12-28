@@ -57,8 +57,8 @@ Native executable installers are outside the first version.
 
 ## Navigation and screens
 
-The header contains the application name, an `Ano / Geral` selector and a small
-`Dados e cópias` action. The current calendar year is available even when empty.
+The header contains the application name, a `Geral` button, an `Ano` selector and a small
+`Dados e cópias` action, aligned on one row. The current calendar year is available even when empty.
 Stored historical years and workbook years, including an empty imported year, remain
 selectable. Selecting a new year initializes its category configuration automatically.
 
@@ -77,7 +77,8 @@ The table shows date, description, signed amount, type and category.
   description or category. Description matching is case- and accent-insensitive
   text search, not an inferred merchant identity. The user controls the search text.
 - Sort and paginate results. Default order is date descending, then record identifier.
-- Show filtered record count and signed total over all matching rows, not one page.
+- Show the current page, the page count and the filtered record count over all matching
+  rows, not one page, below the table: `Página 1 de 11 (50 de 527 movimentos)`.
 - Export the complete filtered result as UTF-8 CSV.
 - Accept uncategorized movements. Make `Sem categoria` visible and filterable.
 - Editing the date into another year switches to that year's category configuration.
@@ -148,7 +149,8 @@ movements regardless of their type. A -100 EUR bank expense and a +20 EUR bank
 income reimbursement in the same category produce a -80 EUR category value.
 Group subtotals sum these net category values. Label them as net group amounts.
 
-The bottom of the report has three blocks, each with an explanatory caption:
+The category table ends with the groups. A second table, `Resumo`, below it has three
+blocks, each with an explanatory caption:
 
 1. `Total categorizado`: Despesas, Rendimentos and Lucro, as in the workbook.
    Despesas adds the expense-group subtotals. Rendimentos adds the income category
@@ -460,7 +462,7 @@ Further features are separate design decisions, not hidden first-version scope.
 4. Review handles legacy types and manual balance adjustments without silent data loss.
    Reconciliation records accepted differences and original workbook hashes remain unchanged.
 5. Repeating a migrated workbook does not duplicate data.
-6. Add, edit, delete, search, filter and export movements. Filtered counts and totals
+6. Add, edit, delete, search, filter and export movements. Filtered counts
    match the entire result set.
 7. A new year needs no code or manual formula changes. Balances carry across year
    boundaries and empty months. Category configurations inherit without overwriting

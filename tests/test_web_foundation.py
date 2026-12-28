@@ -145,8 +145,12 @@ def test_year_selector_lists_years_and_geral(client):
     html = client.get("/dados").text
     assert '<form action="/ir" method="get"' in html
     assert '<option value="2026">2026</option>' in html
-    assert '<option value="geral">Geral</option>' in html
+    assert '<option value="geral"' not in html
     assert "<noscript>" in html
+    geral = '<a class="button" href="/geral">Geral</a>'
+    assert html.index(geral) < html.index('<form action="/ir"')
+    assert html.index('<form action="/ir"') < html.index('href="/dados"')
+    assert "Ano / Geral" not in html
 
 
 PLACEHOLDER = '<option value="" selected disabled>Escolher…</option>'
@@ -161,7 +165,7 @@ def test_year_selector_shows_placeholder_without_a_year(client):
     assert select.count(" selected") == 1
 
 
-def test_year_selector_has_no_placeholder_on_geral(app, client):
+def test_geral_button_is_current_on_geral(app, client):
     @app.get("/geral")
     def general_page():
         from flask import render_template_string
@@ -169,8 +173,9 @@ def test_year_selector_has_no_placeholder_on_geral(app, client):
         return render_template_string('{% extends "base.html" %}')
 
     html = client.get("/geral").text
-    assert "Escolher…" not in html
-    assert '<option value="geral" selected>Geral</option>' in html
+    assert '<a class="button" href="/geral" aria-current="page">Geral</a>' in html
+    select = html[html.index('<select name="valor"') : html.index("</select>")]
+    assert PLACEHOLDER in select and select.count(" selected") == 1
 
 
 def test_tabs_mark_the_active_tab_when_a_year_is_selected(app, client):
@@ -186,6 +191,7 @@ def test_tabs_mark_the_active_tab_when_a_year_is_selected(app, client):
     html = client.get("/ano/2026/teste").text
     assert '<option value="2026" selected>2026</option>' in html
     assert "Escolher…" not in html
+    assert 'href="/geral">Geral</a>' in html and 'href="/geral" aria-current' not in html
     assert '<a href="/ano/2026/categorias" aria-current="page">Categorias</a>' in html
     assert '<a href="/ano/2026/movimentos">Movimentos</a>' in html
     assert 'href="/ano/2026/resumo"' in html and 'href="/ano/2026/importar"' in html

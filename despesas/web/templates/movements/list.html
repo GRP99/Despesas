@@ -56,11 +56,6 @@
     <a href="{{ url_for('movements.list_movements', year=year) }}">Limpar filtros</a>
   </form>
 
-  <p class="summary" role="status">
-    {{ result.total_count }} movimento{% if result.total_count != 1 %}s{% endif %}
-    · Total filtrado: <span class="money{% if result.total_cents < 0 %} negative{% endif %}">{{ result.total_cents|eur }}</span>
-  </p>
-
   {%- if result.rows %}
   <div class="table-scroll">
     <table>
@@ -109,13 +104,13 @@
   </div>
   {%- endif %}
 
-  {%- if pages > 1 %}
+  {%- if result.rows %}
   <div class="pagination" role="navigation" aria-label="Páginas">
     {%- if page > 1 %}<a href="{{ page_url(page - 1) }}">Anterior</a>{% endif %}
-    <span>Página {{ page }} de {{ pages }}</span>
+    <span>Página {{ page }} de {{ pages }} ({{ result.rows|length }} de {{ result.total_count }} movimento{% if result.total_count != 1 %}s{% endif %})</span>
     {%- if page < pages %}<a href="{{ page_url(page + 1) }}">Seguinte</a>{% endif %}
   </div>
   {%- endif %}
 </div>
-<p class="note">Valores com sinal: saídas de dinheiro são negativas. Clique numa descrição ou categoria para a procurar em todos os anos.</p>
+<p class="note">Saídas são negativas. Clique numa descrição ou categoria para pesquisar todos os anos.</p>
 {% endblock %}

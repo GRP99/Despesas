@@ -28,6 +28,16 @@
     </tbody>
     {%- endfor %}
     {%- endfor %}
+  </table>
+  {% endcall %}
+</div>
+<p class="caption">Cada categoria soma as despesas e os reembolsos ou rendimentos com o seu sinal e mostra o valor líquido.</p>
+
+<h2 class="section-title">Resumo</h2>
+<div class="panel">
+  {% call matrix.region("Resumo das categorias de " ~ year ~ ", deslocar horizontalmente") %}
+  <table class="matrix">
+    {{ matrix.head("Resumo", months + ("Total",)) }}
     <tbody id="total-categorizado">
       {{ matrix.group_header("Total categorizado", span) }}
       {{ matrix.months_row("Despesas", report.categorized_expenses) }}
@@ -56,7 +66,6 @@
   </table>
   {% endcall %}
 </div>
-<p class="caption">Cada categoria soma as despesas e os reembolsos ou rendimentos com o seu sinal e mostra o valor líquido.</p>
 <p class="caption">Total categorizado soma só as categorias, como no Excel. Sem categoria mostra os movimentos sem categoria. Total financeiro soma todos os movimentos pelo tipo, e o seu lucro é o lucro categorizado mais as linhas sem categoria.</p>
 {%- if report.investments %}
 <p class="caption">Os investimentos categorizados ficam fora dos totais: não contam como despesas, rendimentos nem lucro.</p>

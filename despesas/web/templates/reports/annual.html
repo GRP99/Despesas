@@ -19,35 +19,37 @@
 </div>
 <p class="caption">Fluxo no banco: negativo quando o dinheiro vai para produtos</p>
 
-<h2 class="section-title">Saldos iniciais e correções</h2>
-{%- if adjustments %}
-<div class="panel">
-  {% call matrix.region("Saldos iniciais e correções de " ~ year) %}
-  <table>
-    <thead>
-      <tr>
-        <th scope="col">Data</th>
-        <th scope="col">Conta</th>
-        <th scope="col" class="money">Valor</th>
-        <th scope="col">Tipo</th>
-        <th scope="col">Motivo</th>
-      </tr>
-    </thead>
-    <tbody>
-      {%- for adjustment in adjustments %}
-      <tr>
-        <td>{{ adjustment.date|pt_date }}</td>
-        <td>{{ accounts[adjustment.account] }}</td>
-        {{ matrix.money_cell(adjustment.cents) }}
-        <td>{{ kinds[adjustment.kind] }}</td>
-        <td>{{ adjustment.reason }}</td>
-      </tr>
-      {%- endfor %}
-    </tbody>
-  </table>
-  {% endcall %}
-</div>
-{%- else %}
-<p>Sem saldos iniciais nem correções neste ano</p>
-{%- endif %}
+<details class="collapsible">
+  <summary><h2>Saldos iniciais e correções</h2></summary>
+  {%- if adjustments %}
+  <div class="panel">
+    {% call matrix.region("Saldos iniciais e correções de " ~ year) %}
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Data</th>
+          <th scope="col">Conta</th>
+          <th scope="col" class="money">Valor</th>
+          <th scope="col">Tipo</th>
+          <th scope="col">Motivo</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for adjustment in adjustments %}
+        <tr>
+          <td>{{ adjustment.date|pt_date }}</td>
+          <td>{{ accounts[adjustment.account] }}</td>
+          {{ matrix.money_cell(adjustment.cents) }}
+          <td>{{ kinds[adjustment.kind] }}</td>
+          <td>{{ adjustment.reason }}</td>
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+    {% endcall %}
+  </div>
+  {%- else %}
+  <p>Sem saldos iniciais nem correções neste ano</p>
+  {%- endif %}
+</details>
 {% endblock %}

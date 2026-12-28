@@ -127,6 +127,8 @@ def test_annual_shows_opening_column_and_corrections(client, services):
     assert row_cells(html, "Investimentos")[-1] == "-25,00 €"
 
     assert "Saldos iniciais e correções" in html
+    assert "<details" in html and "<details open" not in html
+    assert html.index("<details") < html.index("Saldos iniciais e correções")
     listed = [row["cells"] for row in _rows(html) if row["header"] is None]
     opening = ["31/12/2025", "Banco", "100,00 €", "Saldo inicial", "Saldo de abertura"]
     correction = [
@@ -234,6 +236,21 @@ def test_category_page_shows_three_total_blocks(client, services):
     assert "reembolsos" in html
 
 
+def test_category_page_puts_the_totals_in_their_own_table(client, services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    _add(services, "2026-01-05", -10000, MovementType.DBC, rent)
+    html = client.get("/ano/2026/categorias").text
+
+    categories_end = html.index("</table>")
+    totals = html[categories_end:]
+    assert html.count("<table") == 2
+    assert "Casa (líquido)" in html[:categories_end]
+    for block in ("total-categorizado", "sem-categoria", "total-financeiro"):
+        assert f'id="{block}"' not in html[:categories_end]
+        assert f'id="{block}"' in totals
+    assert COLUMN_HEADER.findall(totals)[:14] == ["Resumo", *MONTHS, "Total"]
+
+
 def test_category_page_shows_uncategorized_and_empty_categories(client, services):
     _add(services, "2026-03-15", -1234, MovementType.DCR)
     html = client.get("/ano/2026/categorias").text
@@ -278,7 +295,7 @@ def test_tables_are_keyboard_scrollable_and_tab_is_current(client, services):
         assert '<th scope="col">Jan</th>' in html
     html = client.get("/geral").text
     assert region.search(html)
-    assert 'aria-current="page"' not in html
+    assert 'aria-label="Áreas da aplicação"' not in html
 
 
 def test_year_selector_restores_previous_tab(client):

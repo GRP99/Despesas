@@ -161,11 +161,11 @@ def test_search_orders_by_date_then_id_descending(repo):
     assert ids(ascending) == [d, c, a, b]
 
 
-def test_totals_cover_all_matches_not_one_page(repo):
+def test_count_covers_all_matches_not_one_page(repo):
     for _ in range(5):
         repo.add(draft(cents=-100))
     p = repo.search(MovementFilter(), PageRequest(1, 2))
-    assert (len(p.rows), p.total_count, p.total_cents) == (2, 5, -500)
+    assert (len(p.rows), p.total_count) == (2, 5)
 
 
 def test_pages_start_at_one_and_none_returns_every_row(repo):
@@ -180,9 +180,9 @@ def test_pages_start_at_one_and_none_returns_every_row(repo):
         repo.search(MovementFilter(), PageRequest(0, 2))
 
 
-def test_empty_search_has_zero_totals(repo):
+def test_empty_search_has_zero_count(repo):
     page = repo.search(MovementFilter())
-    assert (page.rows, page.total_count, page.total_cents) == ((), 0, 0)
+    assert (page.rows, page.total_count) == ((), 0)
 
 
 def test_search_is_case_insensitive_for_accents(repo):
@@ -230,7 +230,7 @@ def test_filters_combine_month_type_category_and_uncategorized(repo, db):
     window = MovementFilter(date_from=date(2026, 3, 6), date_to=date(2026, 3, 8))
     assert ids(repo.search(window)) == [other_cat, income, loose]
     page = repo.search(MovementFilter(year=2026, month=3, type=MovementType.DBC))
-    assert (page.total_count, page.total_cents) == (3, -300)
+    assert page.total_count == 3
 
 
 def test_category_name_comes_from_the_year_of_the_date(repo, categories, db):
