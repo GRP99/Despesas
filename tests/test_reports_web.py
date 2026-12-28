@@ -313,3 +313,102 @@ def test_resumo_and_geral_do_not_write(client, services, today):
     assert client.get("/geral").status_code == 200
     assert services.years.selectable(today) == [2026]
     assert services.categories.source_year(2030) is None
+
+
+def _seed_chart_month(services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    power = _category(services, 2026, "Eletricidade")
+    dining = _category(services, 2026, "Comer fora")
+    salary = _category(services, 2026, "Salários")
+    _add(services, "2026-06-05", -30000, MovementType.DBC, rent)
+    _add(services, "2026-06-10", -5000, MovementType.DBC, power)
+    _add(services, "2026-06-12", -10000, MovementType.DCR, dining)
+    _add(services, "2026-06-25", 200000, MovementType.RBC, salary)
+    _add(services, "2026-06-20", -21200, MovementType.DBC)
+
+
+def _legend(html: str, figure_id: str) -> list[tuple[str, str, str]]:
+    start = html.index(f'id="{figure_id}"')
+    block = html[start : html.index("</figure>", start)]
+    return re.findall(
+        r'<span class="name">([^<]*)</span>\s*<span class="amount">([^<]*)</span>'
+        r'\s*<span class="share">([^<]*)</span>',
+        block,
+    )
+
+
+def test_category_view_defaults_to_the_table_with_tabs(client):
+    html = client.get("/ano/2026/categorias").text
+    assert '<a href="/ano/2026/categorias" aria-current="page">Tabela</a>' in html
+    assert '<a href="/ano/2026/categorias?vista=grafico">Gráfico</a>' in html
+    assert 'id="total-financeiro"' in html and 'id="pie-grupos"' not in html
+
+
+def test_chart_tab_shows_group_pie_without_zero_groups(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert _legend(html, "pie-grupos") == [
+        ("Casa", "350,00 €", "77,8 %"),
+        ("Lazer", "100,00 €", "22,2 %"),
+    ]
+    assert "Despesas de junho: 450,00 €" in html and "Saúde" not in html
+    assert 'id="total-financeiro"' not in html
+    assert '<option value="6" selected>Junho</option>' in html
+    assert '<a href="/ano/2026/categorias?vista=grafico" aria-current="page">Gráfico</a>' in html
+
+
+def test_chart_matches_the_table(client, services):
+    _seed_chart_month(services)
+    table = client.get("/ano/2026/categorias").text
+    chart = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert row_cells(table, "Casa (líquido)")[5] == "-350,00 €"
+    assert _legend(chart, "pie-grupos")[0][:2] == ("Casa", "350,00 €")
+
+
+def test_chart_default_month_is_the_latest_with_values(client, services):
+    rent = _category(services, 2026, "Renda / Prestação")
+    _add(services, "2026-03-05", -1000, MovementType.DBC, rent)
+    _add(services, "2026-05-05", -2000, MovementType.DBC, rent)
+    assert "Despesas de maio:" in client.get("/ano/2026/categorias?vista=grafico").text
+
+
+def test_chart_switch_shows_income(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6&tipo=rendimentos").text
+    assert _legend(html, "pie-grupos") == [("Receitas", "2.000,00 €", "100,0 %")]
+    assert "Rendimentos de junho: 2.000,00 €" in html and "Casa" not in html
+    assert "Sem categoria (fora do gráfico)" not in html
+
+
+def test_chart_invalid_parameters_fall_back(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=13&tipo=xx&grupo=abc").text
+    assert "Despesas de junho: 450,00 €" in html
+    assert 'id="total-financeiro"' in client.get("/ano/2026/categorias?vista=nope").text
+
+
+def test_chart_notes_uncategorized_money_outside_the_pie(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert "Sem categoria (fora do gráfico): 212,00 €" in html
+
+
+def test_chart_empty_month_shows_sentence(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=2").text
+    assert "Sem despesas categorizadas em fevereiro." in html and "<svg" not in html
+
+
+def test_chart_get_does_not_write(client, services):
+    html = client.get("/ano/2030/categorias?vista=grafico").text
+    assert 'aria-current="page">Gráfico</a>' in html
+    assert services.categories.source_year(2030) is None
+
+
+def test_chart_page_obeys_the_content_security_policy(client, services):
+    _seed_chart_month(services)
+    html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
+    assert 'id="pie-grupos"' in html
+    assert 'style="' not in html and not re.search(r"\son[a-z]+=", html)
+    bodies = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+    assert all(not body.strip() for body in bodies)

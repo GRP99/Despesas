@@ -1,0 +1,35 @@
+{#- One pie: wedges, legend and notes. `urls` maps a slice key to its link, or is empty. -#}
+
+{% macro pie(figure_id, caption, empty_text, data, wedges, view_box, urls=none) -%}
+<figure class="pie" id="{{ figure_id }}">
+  <figcaption>{{ caption }}</figcaption>
+  {%- if not data.slices %}
+  <p>{{ empty_text }}</p>
+  {%- else %}
+  <svg role="img" viewBox="{{ view_box }}" aria-labelledby="{{ figure_id }}-title">
+    <title id="{{ figure_id }}-title">{{ caption }}</title>
+    {%- for wedge in wedges %}
+    {%- set item = wedge.slice %}
+    {%- if urls %}
+    <a href="{{ urls[item.key] }}" aria-label="{{ item.label }}: {{ item.cents|eur }} ({{ item.permille|pct }})"><path class="{{ wedge.css_class }}" d="{{ wedge.path }}"/></a>
+    {%- else %}
+    <path class="{{ wedge.css_class }}" d="{{ wedge.path }}"/>
+    {%- endif %}
+    {%- endfor %}
+  </svg>
+  <ul class="legend">
+    {%- for wedge in wedges %}
+    {%- set item = wedge.slice %}
+    {%- set tag = "a" if urls else "span" %}
+    <li><{{ tag }}{% if urls %} href="{{ urls[item.key] }}"{% endif %}><span class="swatch {{ wedge.css_class }}"></span> <span class="name">{{ item.label }}</span> <span class="amount">{{ item.cents|eur }}</span> <span class="share">{{ item.permille|pct }}</span></{{ tag }}></li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- if data.uncategorized %}
+  <p class="note">Sem categoria (fora do gráfico): {{ data.uncategorized|eur }}</p>
+  {%- endif %}
+  {%- if data.left_out %}
+  <p class="note left-out">Fora do gráfico, com sinal contrário: {% for item in data.left_out %}{{ item.label }} ({{ item.cents|eur }}){{ ", " if not loop.last }}{% endfor %}.</p>
+  {%- endif %}
+</figure>
+{%- endmacro %}

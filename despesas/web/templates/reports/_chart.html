@@ -1,0 +1,24 @@
+{% import "_pie.html" as pies %}
+<div class="chart-controls">
+  <form method="get" action="/ano/{{ year }}/categorias">
+    <input type="hidden" name="vista" value="grafico">
+    <input type="hidden" name="tipo" value="{{ chart.tipo }}">
+    <label>Mês
+      <select name="mes" data-auto-submit>
+        {%- for name in chart.month_names %}
+        <option value="{{ loop.index }}"{% if loop.index == chart.month %} selected{% endif %}>{{ name }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <noscript><button type="submit">Ver</button></noscript>
+  </form>
+  <div class="actions">
+    {%- for label, url, current in chart.switches %}
+    <a class="button" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
+    {%- endfor %}
+  </div>
+</div>
+
+<div class="pies">
+  {{ pies.pie("pie-grupos", chart.caption, chart.empty_text, chart.pie, chart.wedges, chart.view_box, chart.group_urls) }}
+</div>

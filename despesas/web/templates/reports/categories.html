@@ -13,6 +13,14 @@
   </div>
 </div>
 
+<nav class="subtabs" aria-label="Vista das categorias">
+  <a href="/ano/{{ year }}/categorias"{% if not chart %} aria-current="page"{% endif %}>Tabela</a>
+  <a href="/ano/{{ year }}/categorias?vista=grafico"{% if chart %} aria-current="page"{% endif %}>Gráfico</a>
+</nav>
+
+{% if chart %}
+{% include "reports/_chart.html" %}
+{% else %}
 <div class="panel">
   {% call matrix.region("Categorias de " ~ year ~ ", deslocar horizontalmente") %}
   <table class="matrix">
@@ -70,4 +78,5 @@
 {%- if report.investments %}
 <p class="caption">Os investimentos categorizados ficam fora dos totais: não contam como despesas, rendimentos nem lucro.</p>
 {%- endif %}
+{% endif %}
 {% endblock %}
