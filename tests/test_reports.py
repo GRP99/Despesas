@@ -147,6 +147,28 @@ def test_categorized_totals_bridge_to_financial_totals():
     )
 
 
+def test_categorized_totals_follow_the_sign_of_each_group_month():
+    swapped = YearLayout(
+        2026,
+        (
+            GroupLayout(10, "Casa", "income", 1, (CategoryLayout(1, "Renda", 1, True),)),
+            GroupLayout(20, "Receitas", "expenses", 2, (CategoryLayout(2, "Salário", 1, True),)),
+        ),
+    )
+    r = build_category_report(
+        2026,
+        swapped,
+        [
+            e("2026-03-01", "dbc", -10000, 1),
+            e("2026-03-10", "rbc", 30000, 2),
+            e("2026-04-01", "rbc", 5000, 1),
+        ],
+    )
+    assert (r.categorized_expenses[2], r.categorized_income[2]) == (-10000, 30000)
+    assert (r.categorized_expenses[3], r.categorized_income[3]) == (0, 5000)
+    assert r.categorized_profit[2] == 20000 and sum(r.categorized_profit) == 25000
+
+
 def test_categorized_investment_stays_out_of_categorized_totals():
     r = build_category_report(
         2026, layout_with(casa=1, salario=2), [e("2026-03-01", "pi", -30000, 1)]

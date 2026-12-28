@@ -74,7 +74,7 @@
   </table>
   {% endcall %}
 </div>
-<p class="caption">Total categorizado soma só as categorias, como no Excel. Sem categoria mostra os movimentos sem categoria. Total financeiro soma todos os movimentos pelo tipo, e o seu lucro é o lucro categorizado mais as linhas sem categoria.</p>
+<p class="caption">Total categorizado soma só as categorias. Cada grupo conta como despesa no mês em que o seu valor é negativo e como rendimento quando é positivo, como no Gráfico. Sem categoria mostra os movimentos sem categoria. Total financeiro soma todos os movimentos pelo tipo, e o seu lucro é o lucro categorizado mais as linhas sem categoria.</p>
 {%- if report.investments %}
 <p class="caption">Os investimentos categorizados ficam fora dos totais: não contam como despesas, rendimentos nem lucro.</p>
 {%- endif %}

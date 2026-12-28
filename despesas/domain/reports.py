@@ -164,12 +164,15 @@ def build_category_report(
             if invested.has(c.category_id)
         )
 
-    def section_total(section: Section) -> Row:
-        return _add_rows(*(g.months for g in groups if g.section == section))
+    def sign_total(sign: int) -> Row:
+        """A group counts as expenses or income by the sign of its monthly net, not its section."""
+        return tuple(
+            sum(g.months[m] for g in groups if g.months[m] * sign > 0) for m in range(12)
+        )
 
     expenses, income = by_type.row("expenses"), by_type.row("income")
-    categorized_expenses = section_total("expenses")
-    categorized_income = section_total("income")
+    categorized_expenses = sign_total(-1)
+    categorized_income = sign_total(1)
     return CategoryReport(
         year=year,
         groups=tuple(groups),

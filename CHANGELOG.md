@@ -17,6 +17,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Allow same-origin browser forms to submit without being rejected as cross-site requests.
 - Show the resolved data directory when Windows redirects app-data paths.
+- `Categorias`: `Total categorizado` counts a group as `Despesas` or `Rendimentos` by the sign of its monthly net, so it matches the `Gráfico` when a group is stored in the other section.
 
 ### Added
 

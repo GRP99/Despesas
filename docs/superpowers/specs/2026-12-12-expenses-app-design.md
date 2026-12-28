@@ -152,9 +152,11 @@ Group subtotals sum these net category values. Label them as net group amounts.
 The category table ends with the groups. A second table, `Resumo`, below it has three
 blocks, each with an explanatory caption:
 
-1. `Total categorizado`: Despesas, Rendimentos and Lucro, as in the workbook.
-   Despesas adds the expense-group subtotals. Rendimentos adds the income category
-   rows. Lucro is their sum. Only categorized movements count.
+1. `Total categorizado`: Despesas, Rendimentos and Lucro. Each group counts as Despesas
+   in a month when its net is negative and as Rendimentos when it is positive, whatever
+   section it is stored in, as in the `Gráfico`. Lucro is their sum. Only categorized
+   movements count. Migration validation still compares the workbook's totals by stored
+   section.
 2. `Sem categoria`: uncategorized expenses and uncategorized income, as bridge rows.
 3. `Total financeiro`: type-based totals. In the example above, expenses are
    -100 EUR, income +20 EUR and profit -80 EUR.

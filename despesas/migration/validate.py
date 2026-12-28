@@ -400,16 +400,12 @@ def _categories_actual(key: ValueKey, app: _Actuals) -> _Actual | _Skip:
         return _Actual(None) if found is None else _Actual(found.total, _invested(report, [found]))
     if kind == "group":
         return _group_actual(report, name)
-    sections = {
-        "total_expenses": ("expenses", report.categorized_expenses),
-        "total_income": ("income", report.categorized_income),
-        "profit": (None, report.categorized_profit),
-    }
+    sections = {"total_expenses": "expenses", "total_income": "income", "profit": None}
     if key.row not in sections:
         return _SKIP
-    section, months = sections[key.row]
+    section = sections[key.row]
     groups = [g for g in report.groups if section is None or g.section == section]
-    return _Actual(sum(months), _invested(report, _rows(groups)))
+    return _Actual(sum(g.total for g in groups), _invested(report, _rows(groups)))
 
 
 def _group_actual(report: CategoryReport, name: str) -> _Actual:
