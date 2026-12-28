@@ -412,13 +412,35 @@ def test_chart_get_does_not_write(client, services):
     assert services.categories.source_year(2030) is None
 
 
+class _InlineCode(HTMLParser):
+    """Finds what the CSP forbids: style and event attributes, and script bodies."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.violations: list[str] = []
+        self._in_script = False
+
+    def handle_starttag(self, tag, attrs):
+        self.violations += [
+            f"<{tag} {name}>" for name, _ in attrs if name == "style" or name.startswith("on")
+        ]
+        self._in_script = tag == "script"
+
+    def handle_endtag(self, tag):
+        self._in_script = self._in_script and tag != "script"
+
+    def handle_data(self, data):
+        if self._in_script and data.strip():
+            self.violations.append("<script> body")
+
+
 def test_chart_page_obeys_the_content_security_policy(client, services):
     _seed_chart_month(services)
     html = client.get("/ano/2026/categorias?vista=grafico&mes=6").text
     assert 'id="pie-grupos"' in html
-    assert 'style="' not in html and not re.search(r"\son[a-z]+=", html)
-    bodies = re.findall(r"<script[^>]*>(.*?)</script>", html, re.DOTALL)
-    assert all(not body.strip() for body in bodies)
+    inline = _InlineCode()
+    inline.feed(html)
+    assert inline.violations == []
 
 
 def _group_id(services, label: str) -> int:
