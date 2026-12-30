@@ -12,5 +12,5 @@
 - [ ] `python -m ruff check despesas tests` passes.
 - [ ] Financial rules still match the design (`docs/superpowers/specs/`).
 - [ ] UI text is Portuguese; no inline styles, scripts or event attributes in templates.
-- [ ] `CHANGELOG.md` is updated, and `README.md` if usage changed.
+- [ ] The title follows Conventional Commits, and `README.md` is updated if usage changed.
 - [ ] No real financial data (workbook, statements, backups, databases, screenshots) is included.

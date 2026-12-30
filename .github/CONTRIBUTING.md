@@ -35,7 +35,8 @@ On Windows use `.venv\Scripts\python` instead of `.venv/bin/python`.
    .venv/bin/ruff check despesas tests
    ```
 
-4. Update `CHANGELOG.md` under `Unreleased`, and `README.md` if usage changes.
+4. Update `README.md` if usage changes. Do not edit `CHANGELOG.md`: release-please writes it
+   from the pull request title.
 
 ## Code rules
 
@@ -51,3 +52,14 @@ The full list is in [copilot-instructions.md](copilot-instructions.md). The esse
 
 - Imperative subject under 50 characters, no trailing period, one logical change per commit.
 - One topic per pull request. Fill in the pull request template.
+- Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/):
+  `feat:` for new behavior, `fix:` for bug fixes, and `docs:`, `chore:`, `ci:`, `test:` or
+  `refactor:` for the rest. Add `!` after the type (`feat!:`) for a breaking change. Pull
+  requests are squash-merged, so the title becomes the commit on `main` and the changelog line.
+
+## Releases
+
+release-please keeps a release pull request open on `main` and updates it after every merge.
+Its checks wait for approval: open it and select **Approve workflows to run**. Merging it bumps
+the version, updates `CHANGELOG.md`, creates the `v<version>` tag and publishes the GitHub
+release.

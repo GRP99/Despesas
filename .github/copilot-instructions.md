@@ -89,5 +89,7 @@ Dependencies point inward. Keep each module focused.
 ## Commits
 
 Imperative subject under 50 characters, no trailing period, one logical change per
-commit. Stage files by explicit path; never stage private files. Add user-visible changes
-to `CHANGELOG.md` under `Unreleased`. Contribution rules are in `.github/CONTRIBUTING.md`.
+commit. Stage files by explicit path; never stage private files. Pull request titles follow
+Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`); release-please writes
+`CHANGELOG.md` from them, so never edit it by hand. Contribution rules are in
+`.github/CONTRIBUTING.md`.
