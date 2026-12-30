@@ -173,7 +173,7 @@ Run: `git switch -c ci/release-please`
 
 - [ ] **Step 5: Changelog header**
 
-Replace lines 3-5 with: the project uses Semantic Versioning, entries from `0.3.0` on are written by release-please from the Conventional Commit titles of merged pull requests, and earlier entries follow Keep a Changelog. No line of the header may start with `#`.
+Replace lines 3-5 with: the project uses Semantic Versioning, entries after `0.2.0` are written by release-please from the Conventional Commit titles of merged pull requests, and earlier entries follow Keep a Changelog. No line of the header may start with `#`.
 Check: the Task 3 Step 4 regex still prints `'\n## [0.2.0]'`.
 
 - [ ] **Step 6: Contributor docs and Dependabot**
@@ -200,7 +200,7 @@ Commits, by path:
 
 Run: `git push -u origin ci/release-please`.
 Dry run 1: `npx -y release-please@17 release-pr --dry-run --repo-url=GRP99/Despesas --target-branch=ci/release-please --token="$(gh auth token)"`. Expected: finds release `v0.2.0`, no `Expected 1 releases` error, no pull request proposed (the branch commits are not Conventional Commits).
-Dry run 2: same with `--release-as=0.2.1 --debug`. Expected: proposes `release 0.2.1`, and the updates include `CHANGELOG.md`, `pyproject.toml`, `despesas/__init__.py` and `tests/test_smoke.py`.
+Dry run 2: `--release-as` is ignored in manifest mode, so push a temporary branch `tmp/release-please-probe` with one empty `fix: Probe release-please dry run` commit on top, dry-run against it, then cancel its CI run and delete it. Expected: proposes `release 0.2.1` with compare link `v0.2.0...v0.2.1`, and the updates include `CHANGELOG.md`, `pyproject.toml`, `despesas/__init__.py` and `tests/test_smoke.py` (`Generic`). Also apply release-please's updaters locally (`npm install release-please@17` in `/tmp`) to the four files: each version string becomes `0.2.1`, and the new entry lands between the header and `## [0.2.0]`.
 
 - [ ] **Step 9: Open the pull request**
 

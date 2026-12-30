@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The project uses
 [Semantic Versioning](https://semver.org/).
 
-From 0.3.0 on, [release-please](https://github.com/googleapis/release-please) writes each entry
+Entries after 0.2.0 are written by [release-please](https://github.com/googleapis/release-please)
 from the Conventional Commits titles of the merged pull requests. Earlier entries follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
