@@ -4,7 +4,7 @@ from pathlib import Path
 def test_package_has_version():
     import despesas
 
-    assert despesas.__version__ == "0.2.0"
+    assert despesas.__version__ == "0.2.0"  # x-release-please-version
 
 
 def test_gitignore_protects_private_data():
