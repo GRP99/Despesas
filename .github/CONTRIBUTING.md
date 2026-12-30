@@ -52,14 +52,17 @@ The full list is in [copilot-instructions.md](copilot-instructions.md). The esse
 
 - Imperative subject under 50 characters, no trailing period, one logical change per commit.
 - One topic per pull request. Fill in the pull request template.
-- Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/):
-  `feat:` for new behavior, `fix:` for bug fixes, and `docs:`, `chore:`, `ci:`, `test:` or
-  `refactor:` for the rest. Add `!` after the type (`feat!:`) for a breaking change. Pull
+- Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/). Pull
   requests are squash-merged, so the title becomes the commit on `main` and the changelog line.
+  - `feat:` releases a new minor version. `fix:`, `perf:`, `deps:`, `revert:` and `docs:`
+    release a new patch version.
+  - `chore:`, `ci:`, `test:`, `refactor:`, `style:` and `build:` release nothing and stay out
+    of the changelog.
+  - Add `!` after the type (`feat!:`) for a breaking change. It releases the next major version.
 
 ## Releases
 
-release-please keeps a release pull request open on `main` and updates it after every merge.
-Its checks wait for approval: open it and select **Approve workflows to run**. Merging it bumps
-the version, updates `CHANGELOG.md`, creates the `v<version>` tag and publishes the GitHub
-release.
+After a pull request with a releasing type is merged, release-please opens a release pull
+request on `main` and updates it after every later merge. Its checks wait for approval: open it
+and select **Approve workflows to run**. Merging it bumps the version, updates `CHANGELOG.md`,
+creates the `v<version>` tag and publishes the GitHub release.
